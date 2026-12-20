@@ -1,0 +1,73 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: remo
+      POSTGRES_USER: remo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-remo_local_password}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U remo -d remo"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks: [remo-net]
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis_data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks: [remo-net]
+  api:
+    build: .
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://remo:${POSTGRES_PASSWORD:-remo_local_password}@postgres:5432/remo
+      REDIS_URL: redis://redis:6379/0
+    ports: ["8001:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [remo-net]
+  worker:
+    build: .
+    command: ["celery", "-A", "app.workers.celery_app.celery", "worker", "--loglevel=INFO"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://remo:${POSTGRES_PASSWORD:-remo_local_password}@postgres:5432/remo
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+    networks: [remo-net]
+  n8n:
+    image: n8nio/n8n:latest
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-local-only-change-this-encryption-key}
+      N8N_BASIC_AUTH_ACTIVE: "true"
+      N8N_BASIC_AUTH_USER: ${N8N_BASIC_AUTH_USER:-admin}
+      N8N_BASIC_AUTH_PASSWORD: ${N8N_BASIC_AUTH_PASSWORD:-change-this-local-password}
+      GENERIC_TIMEZONE: Asia/Kolkata
+    ports: ["5678:5678"]
+    volumes: [n8n_data:/home/node/.n8n]
+    networks: [remo-net]
+networks:
+  remo-net:
+    driver: bridge
+volumes:
+  postgres_data:
+  redis_data:
+  n8n_data:

@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /auth/
+Disallow: /token/
+Disallow: /otp/
+
+Sitemap: https://propmental.com/sitemap.xml

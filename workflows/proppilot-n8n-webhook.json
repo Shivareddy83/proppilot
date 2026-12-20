@@ -1,0 +1,11 @@
+{
+  "name": "PropPilot Lead Automation",
+  "nodes": [
+    {"parameters":{"httpMethod":"POST","path":"proppilot","responseMode":"onReceived","options":{}},"id":"webhook","name":"PropPilot Webhook","type":"n8n-nodes-base.webhook","typeVersion":2,"position":[0,0],"webhookId":"proppilot"},
+    {"parameters":{"jsCode":"const body=$json; return [{json:{...body,automation:'lead-qualification',next_action:'qualify-and-follow-up'}}];"},"id":"normalize","name":"Normalize Lead Event","type":"n8n-nodes-base.code","typeVersion":2,"position":[220,0]},
+    {"parameters":{"respondWith":"json","responseBody":"={{ { status: 'accepted', lead_id: $json.lead_id, next_action: $json.next_action } }}","options":{}},"id":"response","name":"Acknowledge","type":"n8n-nodes-base.respondToWebhook","typeVersion":1,"position":[460,0]}
+  ],
+  "connections":{"PropPilot Webhook":{"main":[[{"node":"Normalize Lead Event","type":"main","index":0}]]},"Normalize Lead Event":{"main":[[{"node":"Acknowledge","type":"main","index":0}]]}},
+  "active": false,
+  "settings":{"executionOrder":"v1"}
+}

@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: propmental-backend
+    env: python
+    plan: free
+    buildCommand: alembic upgrade head && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      DATABASE_URL: fromSecret: DATABASE_URL
+      REDIS_URL: fromSecret: REDIS_URL
+      SECRET_KEY: fromSecret: SECRET_KEY
+      ALLOWED_HOSTS: ["*"]
+  - type: worker
+    name: propmental-celery
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: celery -A app.workers.celery_app.celery worker --loglevel=info
+    envVars:
+      DATABASE_URL: fromSecret: DATABASE_URL
+      REDIS_URL: fromSecret: REDIS_URL

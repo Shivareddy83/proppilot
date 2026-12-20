@@ -1,0 +1,66 @@
+"""
+PropMental - Main Application Entry Point
+
+FastAPI application configuration with tenant-isolated routing.
+Registers all API v1 routers including real estate CRUD endpoints.
+Uses `current_user` from `app.api.deps` which validates JWT and extracts `user.tenant_id`.
+"""
+
+from fastapi import FastAPI, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.core.config import settings
+from app.api.deps import current_user
+from app.db.session import init_db
+
+# Import routers
+from app.api.v1 import api_router
+from app.api.auth import router as auth_router
+
+app = FastAPI(
+    title="PropMental - Real Estate Revenue Protection OS",
+    description="Multi-tenant real estate automation platform for Indian builders and channel partners",
+    version="2.0.0",
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+)
+
+# CORS configuration - allow origins from settings
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origin_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.on_event("startup")
+async def on_startup():
+    """Initialize database connection pools and run migrations."""
+    await init_db()
+
+
+@app.get("/", include_in_schema=False)
+async def root():
+    """Root health check endpoint."""
+    return {"message": "PropMental API is running", "version": "2.0.0"}
+
+
+# Register all v1 API routes
+# The api_router includes: /projects, /leads, /site-visits, /analytics/speed-to-lead
+# Router already has /api/v1 prefix, so no need to add it here again
+app.include_router(api_router)
+
+# Auth routes under /v1 prefix so tests can reach /v1/auth/register
+app.include_router(auth_router, prefix="/v1")
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request, exc):
+    """Global exception handler for unhandled errors."""
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": "Internal server error"},
+    )

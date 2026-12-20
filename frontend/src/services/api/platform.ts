@@ -1,0 +1,12 @@
+import { api } from './client';
+export type Lead={id:number;name:string;email?:string;phone?:string;property_type?:string;budget?:string;location?:string;score:number;status:string;source:string;created_at:string};
+export type Dashboard={tenant:string;metrics:{new_leads:number;qualified:number;hot_leads:number;site_visits:number;messages:number};activity:string[]};
+export const getDashboard=()=>api<Dashboard>('/dashboard');
+export const getLeads=()=>api<{items:Lead[]}>('/leads');
+export const createLead=(lead:Omit<Lead,'id'|'created_at'>)=>api<Lead>('/leads',{method:'POST',body:JSON.stringify(lead)});
+export const getWorkflows=()=>api<{items:Array<{id:number;name:string;trigger_name:string;active:number}>}>('/workflows');
+export const createWorkflow=(payload:{name:string;trigger_name:string;active:boolean})=>api('/workflows',{method:'POST',body:JSON.stringify({...payload,config:{}})});
+export const toggleWorkflow=(id:number,active:boolean)=>api(`/workflows/${id}`,{method:'PATCH',body:JSON.stringify({active})});
+export const getOnboarding=()=>api('/onboarding');
+export const saveOnboarding=(payload:unknown)=>api('/onboarding',{method:'POST',body:JSON.stringify(payload)});
+export const sendMessage=(payload:unknown)=>api('/messages',{method:'POST',body:JSON.stringify(payload)});

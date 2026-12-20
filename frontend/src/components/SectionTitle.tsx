@@ -1,0 +1,1 @@
+import Reveal from './Reveal';export default function SectionTitle({eyebrow,title,copy}:{eyebrow:string;title:string;copy?:string}){return <Reveal><div className="max-w-3xl"><div className="eyebrow">{eyebrow}</div><h2 className="display mt-4">{title}</h2>{copy&&<p className="muted text-lg mt-5 leading-7">{copy}</p>}</div></Reveal>}

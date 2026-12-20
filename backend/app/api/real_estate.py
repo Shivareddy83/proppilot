@@ -1,0 +1,428 @@
+"""
+PropMental - Real Estate REST API
+
+REST CRUD endpoints for:
+- /projects (CRUD)
+- /leads (CRUD)
+- /site-visits (CRUD)
+- /analytics/speed-to-lead (analytics)
+
+All endpoints enforce strict tenant_id isolation via `current_user` dependency
+from `app.api.deps` which validates JWT and extracts `user.tenant_id`.
+"""
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Any, Dict
+
+from app.db.session import get_async_session, get_db
+from app.api.deps import get_current_user
+from app.models.entities import Project, Lead, CallLog, SiteVisit
+from app.repositories.real_estate import (
+    ProjectRepository,
+    LeadRepository,
+    CallLogRepository,
+    SiteVisitRepository,
+)
+from app.schemas.real_estate import (
+    ProjectCreate,
+    ProjectRead,
+    ProjectUpdate,
+    LeadCreate,
+    LeadRead,
+    LeadUpdate,
+    CallLogCreate,
+    CallLogRead,
+    SiteVisitCreate,
+    SiteVisitRead,
+    SiteVisitStatusUpdate,
+    SpeedToLeadAnalytics,
+)
+
+
+router = APIRouter(prefix="/v1", tags=["real-estate"])
+
+
+# Initialize repositories
+project_repo = ProjectRepository()
+lead_repo = LeadRepository()
+call_log_repo = CallLogRepository()
+site_visit_repo = SiteVisitRepository()
+
+
+# -----------------------
+# Project Endpoints
+# -----------------------
+
+@router.post("/projects", response_model=None)
+async def create_project(
+    payload,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Create a new project for the authenticated tenant."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    project = Project(
+        **payload.model_dump(exclude_unset=True),
+        tenant_id=tenant_id,
+    )
+    session.add(project)
+    await session.flush()
+    await session.refresh(project)
+    return {"id": str(project.id), "tenant_id": str(project.tenant_id), **payload.model_dump(exclude_unset=True)}
+
+
+@router.get("/projects", response_model=None)
+async def list_projects(
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """List all projects for the authenticated tenant."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    projects = await project_repo.get_by_tenant(session, tenant_id=tenant_id)
+    return [
+        {"id": str(p.id), "tenant_id": str(p.tenant_id), **p.model_dump(exclude={"id"})}
+        for p in projects
+    ]
+
+
+@router.get("/projects/{project_id}", response_model=None)
+async def get_project(
+    project_id: str,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Get a single project by ID with tenant scoping."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    project = await project_repo.get_by_id(session, id=project_id, tenant_id=tenant_id)
+    if not project:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found or access denied",
+        )
+    return {"id": str(project.id), "tenant_id": str(project.tenant_id), **project.model_dump(exclude={"id"})}
+
+
+@router.patch("/projects/{project_id}", response_model=None)
+async def update_project(
+    project_id: str,
+    payload,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Update a project with tenant scoping."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    project = await project_repo.get_by_id(session, id=project_id, tenant_id=tenant_id)
+    if not project:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found or access denied",
+        )
+    update_data = payload.model_dump(exclude_unset=True, exclude_none=True)
+    for field, value in update_data.items():
+        setattr(project, field, value)
+    await session.flush()
+    await session.refresh(project)
+    return {"id": str(project.id), "tenant_id": str(project.tenant_id), **project.model_dump(exclude={"id"})}
+
+
+@router.delete("/projects/{project_id}", response_model=None)
+async def delete_project(
+    project_id: str,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Delete a project with tenant scoping."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    project = await project_repo.get_by_id(session, id=project_id, tenant_id=tenant_id)
+    if not project:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found or access denied",
+        )
+    await session.delete(project)
+    await session.flush()
+    return None
+
+
+# -----------------------
+# Lead Endpoints
+# -----------------------
+
+@router.post("/leads", response_model=None)
+async def create_lead(
+    payload,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Create a new lead for the authenticated tenant."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    lead = Lead(
+        **payload.model_dump(exclude_unset=True),
+        tenant_id=tenant_id,
+    )
+    session.add(lead)
+    await session.flush()
+    await session.refresh(lead)
+    return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), **payload.model_dump(exclude_unset=True)}
+
+
+@router.get("/leads", response_model=None)
+async def list_leads(
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+    status_filter=None,
+    source_filter=None,
+):
+    """List all leads for the authenticated tenant."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    leads = await lead_repo.get_by_tenant(session, tenant_id=tenant_id)
+    result = [
+        {"id": str(l.id), "tenant_id": str(l.tenant_id), **l.model_dump(exclude={"id"})}
+        for l in leads
+    ]
+    if status_filter:
+        result = [l for l in result if l.get("status") == status_filter]
+    if source_filter:
+        result = [l for l in result if l.get("source") == source_filter]
+    return result
+
+
+@router.get("/leads/{lead_id}", response_model=None)
+async def get_lead(
+    lead_id: str,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Get a single lead by ID with tenant scoping."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    lead = await lead_repo.get_by_id(session, id=lead_id, tenant_id=tenant_id)
+    if not lead:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Lead not found or access denied",
+        )
+    return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), **lead.model_dump(exclude={"id"})}
+
+
+@router.patch("/leads/{lead_id}", response_model=None)
+async def update_lead(
+    lead_id: str,
+    payload,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Update a lead with tenant scoping."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    lead = await lead_repo.get_by_id(session, id=lead_id, tenant_id=tenant_id)
+    if not lead:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Lead not found or access denied",
+        )
+    update_data = payload.model_dump(exclude_unset=True, exclude_none=True)
+    for field, value in update_data.items():
+        setattr(lead, field, value)
+    await session.flush()
+    await session.refresh(lead)
+    return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), **lead.model_dump(exclude={"id"})}
+
+
+@router.delete("/leads/{lead_id}", response_model=None)
+async def delete_lead(
+    lead_id: str,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Delete a lead with tenant scoping."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    lead = await lead_repo.get_by_id(session, id=lead_id, tenant_id=tenant_id)
+    if not lead:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Lead not found or access denied",
+        )
+    await session.delete(lead)
+    await session.flush()
+    return None
+
+
+# -----------------------
+# SiteVisit Endpoints
+# -----------------------
+
+@router.post("/site-visits", response_model=None)
+async def create_site_visit(
+    payload,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Create a new site visit for the authenticated tenant."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    # Validate project and lead belong to tenant
+    project = await project_repo.get_by_id(session, id=payload.project_id, tenant_id=tenant_id)
+    if not project:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found or access denied",
+        )
+
+    lead = await lead_repo.get_by_id(session, id=payload.lead_id, tenant_id=tenant_id)
+    if not lead:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Lead not found or access denied",
+        )
+
+    site_visit = SiteVisit(
+        **payload.model_dump(exclude_unset=True),
+        tenant_id=tenant_id,
+    )
+    session.add(site_visit)
+    await session.flush()
+    await session.refresh(site_visit)
+    return {"id": str(site_visit.id), "tenant_id": str(site_visit.tenant_id), **site_visit.model_dump(exclude={"id"})}
+
+
+@router.get("/site-visits", response_model=None)
+async def list_site_visits(
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+    status_filter=None,
+):
+    """List all site visits for the authenticated tenant."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    visits = await site_visit_repo.get_by_tenant(session, tenant_id=tenant_id)
+    result = [
+        {"id": str(v.id), "tenant_id": str(v.tenant_id), **v.model_dump(exclude={"id"})}
+        for v in visits
+    ]
+    if status_filter:
+        result = [v for v in result if v.get("status") == status_filter]
+    return result
+
+
+@router.get("/site-visits/{visit_id}", response_model=None)
+async def get_site_visit(
+    visit_id: str,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Get a single site visit by ID with tenant scoping."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    visit = await site_visit_repo.get_by_id(session, id=visit_id, tenant_id=tenant_id)
+    if not visit:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Site visit not found or access denied",
+        )
+    return {"id": str(visit.id), "tenant_id": str(visit.tenant_id), **visit.model_dump(exclude={"id"})}
+
+
+@router.patch("/site-visits/{visit_id}", response_model=None)
+async def update_site_visit(
+    visit_id: str,
+    payload,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Update a site visit with tenant scoping."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    visit = await site_visit_repo.get_by_id(session, id=visit_id, tenant_id=tenant_id)
+    if not visit:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Site visit not found or access denied",
+        )
+    if payload:
+        for field, value in payload.items():
+            if hasattr(visit, field) and value is not None:
+                setattr(visit, field, value)
+    await session.flush()
+    await session.refresh(visit)
+    return {"id": str(visit.id), "tenant_id": str(visit.tenant_id), **visit.model_dump(exclude={"id"})}
+
+
+@router.patch("/site-visits/{visit_id}/status", response_model=None)
+async def update_site_visit_status(
+    visit_id: str,
+    payload,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Update only the status of a site visit."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    visit = await site_visit_repo.get_by_id(session, id=visit_id, tenant_id=tenant_id)
+    if not visit:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Site visit not found or access denied",
+        )
+    visit.status = payload.status
+    await session.flush()
+    await session.refresh(visit)
+    return {"id": str(visit.id), "tenant_id": str(visit.tenant_id), **visit.model_dump(exclude={"id"})}
+
+
+# -----------------------
+# Analytics Endpoint
+# -----------------------
+
+@router.get("/analytics/speed-to-lead", response_model=None)
+async def speed_to_lead_analytics(
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """
+    Calculate speed-to-lead analytics for the authenticated tenant.
+
+    Returns average seconds between lead created_at and first_contacted_at,
+    total leads, hot leads >= 75, and booked site visits.
+    """
+    from sql import func
+
+    # Total leads
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    total_count_stmt = func.count(Lead.id).where(Lead.tenant_id == tenant_id)
+    total_result = await session.execute(total_count_stmt)
+    total_leads = total_result.scalar_one()
+
+    # Hot leads (AI intent score >= 75)
+    hot_count_stmt = func.count(Lead.id).where(
+        Lead.tenant_id == tenant_id,
+        Lead.ai_intent_score >= 75,
+    )
+    hot_result = await session.execute(hot_count_stmt)
+    hot_leads = hot_result.scalar_one()
+
+    # Average speed-to-lead (seconds from created_at to first_contacted_at)
+    avg_stmt = func.avg(
+        func.extract("epoch", Lead.first_contacted_at - Lead.created_at)
+    ).where(
+        Lead.tenant_id == tenant_id,
+        Lead.first_contacted_at.isnot(None),
+    )
+    avg_result = await session.execute(avg_stmt)
+    average_seconds = float(avg_result.scalar_one()) if avg_result.scalar() else 0.0
+
+    # Booked site visits
+    booked_stmt = func.count(SiteVisit.id).where(
+        SiteVisit.tenant_id == tenant_id,
+        SiteVisit.status == "SiteVisitBooked",
+    )
+    booked_result = await session.execute(booked_stmt)
+    booked_site_visits = booked_result.scalar_one()
+
+    # Hot to booked ratio
+    if booked_site_visits > 0:
+        hot_to_booked_ratio = round(hot_leads / booked_site_visits, 2)
+    else:
+        hot_to_booked_ratio = round(hot_leads / max(total_leads, 1), 2) if total_leads > 0 else 0.0
+
+    return {
+        "average_seconds": round(average_seconds, 2),
+        "total_leads": total_leads,
+        "hot_leads": hot_leads,
+        "booked_site_visits": booked_site_visits,
+        "hot_to_booked_ratio": hot_to_booked_ratio,
+    }

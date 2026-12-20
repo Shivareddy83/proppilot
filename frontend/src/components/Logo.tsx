@@ -1,0 +1,1 @@
+import {Asterisk} from 'lucide-react';export default function Logo(){return <a href="/" className="flex items-center gap-2 font-semibold tracking-tight"><span className="w-8 h-8 rounded-xl bg-[var(--accent)] text-black grid place-items-center"><Asterisk size={18}/></span>PropPilot <span className="text-[var(--accent)]">AI</span></a>}

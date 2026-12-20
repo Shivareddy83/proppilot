@@ -1,0 +1,27 @@
+{
+  "version": "1.0.0",
+  "build": "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT",
+  "run": "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT",
+  "services": {
+    "web": {
+      "source_dir": ".",
+      "healthcheck": {
+        "http_path": "/health"
+      }
+    },
+    "worker": {
+      "source_dir": ".",
+      "start": "celery -A app.workers.celery:app worker --loglevel=info"
+    }
+  },
+  "env": {
+    "DATABASE_URL": "${DATABASE_URL}",
+    "REDIS_URL": "${REDIS_URL}",
+    "SECRET_KEY": "${SECRET_KEY}",
+    "POSTGRES_USER": "${POSTGRES_USER}",
+    "POSTGRES_PASSWORD": "${POSTGRES_PASSWORD}",
+    "POSTGRES_DB": "${POSTGRES_DB}",
+    "CELERY_RESULT_BACKEND": "${REDIS_URL}",
+    "CELERY_BROKER_URL": "${REDIS_URL}"
+  }
+}
