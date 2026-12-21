@@ -93,6 +93,7 @@ class Tenant(Base):
     slug: Mapped[str] = mapped_column(
         String(80), nullable=False, unique=True
     )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
     )
@@ -148,7 +149,7 @@ class Role(Base):
     description: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     permissions: Mapped[List[str]] = mapped_column(
-        JSON, nullable=False, default=[]
+        JSON, nullable=False, default=list
     )
 
     __table_args__ = (
@@ -231,7 +232,7 @@ class Project(Base):
     brochure_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     maps_pin_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
     )
 
     # Relationships
@@ -291,7 +292,7 @@ class Lead(Base):
         DateTime(timezone=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
     )
 
     # Relationships
@@ -344,7 +345,7 @@ class CallLog(Base):
     summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     recording_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
     )
 
     # Relationships
@@ -393,7 +394,7 @@ class SiteVisit(Base):
         String(50), nullable=False, default="Scheduled", index=True
     )  # Scheduled, Completed, NoShow
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.utcnow, nullable=False
+        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
     )
 
     # Relationships

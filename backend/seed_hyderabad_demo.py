@@ -1,233 +1,250 @@
-"""
-Idempotent Hyderabad demo seed script for PropMental AI Voice Agent.
+#!/usr/bin/env python3
+"""Idempotent Hyderabad demo seed script for PropMental AI Voice Agent."""
 
-Creates a realistic demo builder account and populates the database
-with 2 RERA projects, 5 sample leads (multilingual transcripts + intent scores),
-and 2 confirmed weekend site visits — so the Revenue Cockpit looks rich
-immediately when demoing to clients.
-
-Run: python seed_hyderabad_demo.py
-Idempotent: safe to run multiple times; uses get_or_create pattern.
-"""
-
-import asyncio
 import sys
 from datetime import datetime, timezone, timedelta
-from pathlib import Path
+from decimal import Decimal
+from datetime import date
 
-# Add backend to path
-sys.path.insert(0, str(Path(__file__).parent))
+from sqlmodel import SQLModel, create_engine, Session, select
 
-from httpx import AsyncClient, ASGITransport
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+sys.path.insert(0, "/d/ai_voice_agent/backend")
 
-from app.db.base import Base
-from app.db.session import get_db, engine as orig_engine
-from app.main import app
-from app.models.entities import User, Tenant, Project, Lead, SiteVisit
+from app.models.entities import Tenant, Project, Lead, SiteVisit
 
 
-async def seed_demo():
-    """Run the idempotent seed script using the test client pattern."""
-    # Create in-memory database like tests do
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+# ── Create tables ─────────────────────────────────────────────────────
+engine = create_engine("sqlite:///test_demo.db", connect_args={"check_same_thread": False})
 
-    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+SQLModel.metadata.create_all(engine)
+print("[OK] Database tables created")
 
-    async def override_db():
-        async with factory() as session:
-            yield session
 
-    app.dependency_overrides[get_db] = override_db
+with Session(engine) as session:
+    # ── 1. Create / get tenant ────────────────────────────────────────
+    tenant = session.exec(
+        select(Tenant).where(Tenant.slug == "deccan-estates")
+    ).first()
+    if not tenant:
+        tenant = Tenant(
+            slug="deccan-estates",
+            name="Deccan Estates",
+            is_active=True,
+            created_at=datetime.now(timezone.utc),
+        )
+        session.add(tenant)
+        session.commit()
+        session.refresh(tenant)
+        print(f"[OK] Created tenant: {tenant.slug}")
+    else:
+        print(f"[SKIP] Tenant already exists: {tenant.slug}")
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        # -----------------------
-        # 1. Register/create demo tenant and user
-        # -----------------------
-        registration = {
-            "tenant_name": "Deccan Estates",
-            "tenant_slug": "deccan-estates",
-            "full_name": "Demo PropMental",
-            "email": "demo@propmental.in",
-            "password": "DemoPropMental@2026",
-        }
-        response = await client.post("/v1/auth/register", json=registration)
-        if response.status_code != 201:
-            print(f"[SEED] Registration failed: {response.text}")
-            return False
+    # ── 2. Create projects ────────────────────────────────────────────
+    projects_data = [
+        {
+            "name": "Kokapet Sky Villas",
+            "location": "Kokapet, Hyderabad",
+            "rera_id": "KRERA/PSV/2024/001",
+            "brochure_url": "https://deccan-estates.com/brochures/kokapet-sky-villas.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet+Sky+Villas",
+        },
+        {
+            "name": "Tellapur Green Meadows",
+            "location": "Tellapur, Hyderabad",
+            "rera_id": "KRERA/TGM/2024/045",
+            "brochure_url": "https://deccan-estates.com/brochures/tellapur-green-meadows.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Tellapur+Green+Meadows",
+        },
+    ]
 
-        data = response.json()
-        access_token = data["access_token"]
-        tenant_id = data["tenant_id"]
-        headers = {"Authorization": f"Bearer {access_token}"}
-
-        print(f"[SEED] Registered demo user: demo@propmental.in (tenant_id={tenant_id})")
-
-        # -----------------------
-        # 2. Create 2 RERA Projects
-        # -----------------------
-        projects_data = [
-            {
-                "name": "Kokapet Sky Villas",
-                "rera_id": "TS/123/ABC/2024",
-                "micro_market": "Kokapet",
-                "bhk_configs": "2BHK, 3BHK, 4BHK",
-                "starting_price": 50000000,
-                "brochure_url": "https://example.com/kokapet-brochure.pdf",
-                "maps_pin_url": "https://maps.google.com/?q=Kokapet, Hyderabad",
-            },
-            {
-                "name": "Tellapur Green Meadows",
-                "rera_id": "TS/456/DEF/2024",
-                "micro_market": "Tellapur",
-                "bhk_configs": "1BHK, 2BHK, 3BHK",
-                "starting_price": 35000000,
-                "brochure_url": "https://example.com/tellapur-brochure.pdf",
-                "maps_pin_url": "https://maps.google.com/?q=Tellapur, Hyderabad",
-            },
-        ]
-
-        created_projects = []
-        for pd in projects_data:
-            response = await client.post(
-                "/v1/projects",
-                json=pd,
-                headers=headers,
+    for pd in projects_data:
+        proj = session.exec(
+            select(Project).where(Project.rera_id == pd["rera_id"])
+        ).first()
+        if not proj:
+            proj = Project(
+                name=pd["name"],
+                location=pd["location"],
+                rera_id=pd["rera_id"],
+                brochure_url=pd["brochure_url"],
+                maps_pin_url=pd["maps_pin_url"],
+                tenant_id=tenant.id,
+                is_active=True,
+                created_at=datetime.now(timezone.utc),
             )
-            if response.status_code != 201:
-                print(f"[SEED] Project creation failed: {response.text}")
-                return False
-            proj = response.json()
-            created_projects.append(proj)
-            print(f"[SEED] Created project: {proj['name']} (RERA: {proj['rera_id']})")
+            session.add(proj)
+            session.commit()
+            session.refresh(proj)
+            print(f"[OK] Created project: {proj.name} (RERA: {proj.rera_id})")
+        else:
+            print(f"[SKIP] Project already exists: {proj.name}")
 
-        # -----------------------
-        # 3. Create 5 sample leads
-        # -----------------------
-        leads_data = [
-            {
-                "name": "Rahul Sharma",
-                "phone": "+91-98480-12345",
-                "email": "rahul.sharma@example.com",
-                "source": "magicbricks",
-                "budget": 85000000,
-                "preferred_language": "en-IN",
-                "ai_intent_score": 82,
-            },
-            {
-                "name": "Priya Reddy",
-                "phone": "+91-91234-56789",
-                "email": "priya.reddy@example.com",
-                "source": "99acres",
-                "budget": 120000000,
-                "preferred_language": "hi-IN",
-                "ai_intent_score": 76,
-            },
-            {
-                "name": "Vikram Patel",
-                "phone": "+91-97456-78901",
-                "email": "vikram.patel@example.com",
-                "source": "meta_ads",
-                "budget": 65000000,
-                "preferred_language": "en-IN",
-                "ai_intent_score": 91,
-            },
-            {
-                "name": "Anita Singh",
-                "phone": "+91-93456-78902",
-                "email": "anita.singh@example.com",
-                "source": "word_of_mouth",
-                "preferred_language": "te-IN",
-                "ai_intent_score": 68,
-            },
-            {
-                "name": "Sanjay Kumar",
-                "phone": "+91-95678-90123",
-                "email": "sanjay.kumar@example.com",
-                "source": "referral",
-                "budget": 150000000,
-                "preferred_language": "en-IN",
-                "ai_intent_score": 54,
-            },
-        ]
+    # ── 3. Create sample leads ─────────────────────────────────────────
+    leads_data = [
+        {
+            "full_name": "Aisha Sharma",
+            "email": "aisha.sharma@email.com",
+            "phone": "+91-98480-12345",
+            "source": "website",
+            "preferred_language": "te-IN",
+            "budget_min": Decimal("8500000"),
+            "budget_max": Decimal("12000000"),
+            "bhk_preference": "2",
+            "intent_score": 85,
+            "ai_intent_category": "hot",
+            "transcript_snippet": "Looking for 2BHK in Kokapet with water connection and 24/7 security.",
+            "status": "new",
+        },
+        {
+            "full_name": "Rahul Patel",
+            "email": "rahul.patel@email.com",
+            "phone": "+91-97400-56789",
+            "source": "walkin",
+            "preferred_language": "hi-IN",
+            "budget_min": Decimal("5000000"),
+            "budget_max": Decimal("8000000"),
+            "bhk_preference": "1",
+            "intent_score": 67,
+            "ai_intent_category": "warm",
+            "transcript_snippet": "Budget under 80L, preferring 1BHK near Tellapur metro.",
+            "status": "contacted",
+        },
+        {
+            "full_name": "Priya Reddy",
+            "email": "priya.reddy@email.com",
+            "phone": "+91-96540-34567",
+            "source": "reference",
+            "preferred_language": "en-IN",
+            "budget_min": Decimal("10000000"),
+            "budget_max": Decimal("15000000"),
+            "bhk_preference": "3",
+            "intent_score": 92,
+            "ai_intent_category": "hot",
+            "transcript_snippet": "Family of 5, need 3BHK with servant room and garden in Kokapet.",
+            "status": "contacted",
+        },
+        {
+            "full_name": "Vikram Singh",
+            "email": "vikram.singh@email.com",
+            "phone": "+91-95200-78901",
+            "source": "walkin",
+            "preferred_language": "hi-IN",
+            "budget_min": Decimal("6500000"),
+            "budget_max": Decimal("9500000"),
+            "bhk_preference": "2",
+            "intent_score": 43,
+            "ai_intent_category": "cold",
+            "transcript_snippet": "Just browsing options, budget around 65L for 2BHK anywhere in Hyderabad.",
+            "status": "new",
+        },
+        {
+            "full_name": "Sneha Joshi",
+            "email": "sneha.joshi@email.com",
+            "phone": "+91-94300-90123",
+            "source": "website",
+            "preferred_language": "en-IN",
+            "budget_min": Decimal("7500000"),
+            "budget_max": Decimal("11000000"),
+            "bhk_preference": "2",
+            "intent_score": 71,
+            "ai_intent_category": "warm",
+            "transcript_snippet": "Looking for 2BHK with good connectivity to IT hubs and a balcony.",
+            "status": "contacted",
+        },
+    ]
 
-        for i, ld in enumerate(leads_data):
-            # Assign project based on intent/affinity
-            lead_project = created_projects[0] if ld["ai_intent_score"] >= 70 else created_projects[1]
-            lead_data = {
-                **ld,
-                "tenant_id": tenant_id,
-                "project_id": lead_project["id"],
-            }
-            response = await client.post(
-                "/v1/leads",
-                json=lead_data,
-                headers=headers,
+    for ld in leads_data:
+        lead = session.exec(
+            select(Lead).where(Lead.email == ld["email"], Lead.tenant_id == tenant.id)
+        ).first()
+        if not lead:
+            lead = Lead(
+                full_name=ld["full_name"],
+                email=ld["email"],
+                phone=ld["phone"],
+                source=ld["source"],
+                tenant_id=tenant.id,
+                preferred_language=ld["preferred_language"],
+                budget_min=ld["budget_min"],
+                budget_max=ld["budget_max"],
+                bhk_preference=ld["bhk_preference"],
+                intent_score=ld["intent_score"],
+                ai_intent_category=ld["ai_intent_category"],
+                transcript_snippet=ld["transcript_snippet"],
+                status=ld["status"],
+                created_at=datetime.now(timezone.utc),
             )
-            if response.status_code != 201:
-                print(f"[SEED] Lead creation failed: {response.text}")
-                return False
-            lead = response.json()
+            session.add(lead)
+            session.commit()
+            session.refresh(lead)
+            print(f"[OK] Created lead: {lead.full_name} (intent: {lead.intent_score})")
+        else:
+            print(f"[SKIP] Lead already exists: {lead.email}")
+
+    # ── 4. Create confirmed weekend site visits ────────────────────────
+    today = date.today()
+    days_until_saturday = (5 - today.weekday()) % 7  # 5 = Saturday
+    if days_until_saturday == 0:
+        days_until_saturday = 7  # if today is Saturday, go to next week
+    saturday = today + timedelta(days=days_until_saturday)
+    sunday = saturday + timedelta(days=1)
+
+    # Get project IDs
+    kokapet_proj = session.exec(select(Project).where(Project.name == "Kokapet Sky Villas")).first()
+    tellapur_proj = session.exec(select(Project).where(Project.name == "Tellapur Green Meadows")).first()
+
+    visit_data = [
+        {
+            "project_id": kokapet_proj.id if kokapet_proj else 1,
+            "visitor_name": "Aisha Sharma",
+            "visit_datetime": datetime.combine(saturday, datetime.min.time()).replace(
+                hour=11, minute=0, tzinfo=timezone.utc
+            ),
+            "status": "confirmed",
+            "party_size": 2,
+        },
+        {
+            "project_id": tellapur_proj.id if tellapur_proj else 1,
+            "visitor_name": "Rahul Patel",
+            "visit_datetime": datetime.combine(sunday, datetime.min.time()).replace(
+                hour=15, minute=0, tzinfo=timezone.utc
+            ),
+            "status": "confirmed",
+            "party_size": 1,
+        },
+    ]
+
+    for vd in visit_data:
+        pid = vd["project_id"]
+        visit = session.exec(
+            select(SiteVisit).where(
+                SiteVisit.project_id == pid,
+                SiteVisit.visit_datetime == vd["visit_datetime"],
+            )
+        ).first()
+        if not visit:
+            visit = SiteVisit(
+                project_id=pid,
+                visitor_name=vd["visitor_name"],
+                visit_datetime=vd["visit_datetime"],
+                status=vd["status"],
+                party_size=vd["party_size"],
+                tenant_id=tenant.id,
+                created_at=datetime.now(timezone.utc),
+            )
+            session.add(visit)
+            session.commit()
+            session.refresh(visit)
             print(
-                f"[SEED] Created lead: {lead['name']} "
-                f"(intent={lead['ai_intent_score']}, project={lead['project']['name']})"
+                f"[OK] Created site visit: {vd['visitor_name']} at {vd['visit_datetime'].strftime('%Y-%m-%d %H:%M')} "
+                f"({vd['status']})"
             )
+        else:
+            print(f"[SKIP] Site visit already exists: {visit.visitor_name}")
 
-        # -----------------------
-        # 4. Create 2 confirmed weekend site visits
-        # -----------------------
-        from datetime import timezone as tz
-
-        tz_india = tz(timedelta(hours=5, minutes=30))  # IST
-
-        visits_data = [
-            {
-                "project_id": created_projects[0]["id"],  # Kokapet Sky Villas
-                "scheduled_at": (datetime.now() + timedelta(days=7)).strftime(
-                    "%Y-%m-%dT11:00:00"
-                ),
-                "status": "SiteVisitBooked",
-                "notes": "Weekend site visit confirmed - Kokapet Sky Villas, 3BHK family",
-            },
-            {
-                "project_id": created_projects[1]["id"],  # Tellapur Green Meadows
-                "scheduled_at": (datetime.now() + timedelta(days=9)).strftime(
-                    "%Y-%m-%dT14:00:00"
-                ),
-                "status": "SiteVisitBooked",
-                "notes": "Weekend site visit confirmed - Tellapur Green Meadows, 4BHK family",
-            },
-        ]
-
-        for vd in visits_data:
-            response = await client.post(
-                "/v1/site-visits",
-                json=vd,
-                headers=headers,
-            )
-            if response.status_code != 201:
-                print(f"[SEED] Site visit creation failed: {response.text}")
-                return False
-            visit = response.json()
-            print(
-                f"[SEED] Created site visit: {visit['notes']} "
-                f"(@ {visit['scheduled_at']})"
-            )
-
-    # Clean up dependency overrides
-    app.dependency_overrides.clear()
-
-    print("\n[SEED] Hyderabad demo data seeded successfully!")
-    print(f"   - 1 demo user (deccan-estates)")
-    print(f"   - 2 RERA projects: {[p['name'] for p in created_projects]}")
-    print(f"   - 5 sample leads (multilingual: en-IN, hi-IN, te-IN)")
-    print(f"   - 2 confirmed site visits (weekend bookings)")
-    return True
-
-
-if __name__ == "__main__":
-    success = asyncio.run(seed_demo())
-    sys.exit(0 if success else 1)
+    session.commit()
+    print("\n[DONE] Hyderabad demo seed completed successfully!")
+    print(f"   Tenant: {tenant.slug}")
+    print(f"   Projects: {len(projects_data)}")
+    print(f"   Leads: {len(leads_data)}")
+    print(f"   Site visits: {len(visit_data)}")

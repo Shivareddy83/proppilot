@@ -1,6 +1,6 @@
 import { safeGet } from '../storage';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_URL || "https://proppilot-g3wm.onrender.com").replace(/\/$/, '');
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 export class ApiError extends Error {

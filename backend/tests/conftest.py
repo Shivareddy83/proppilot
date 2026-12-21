@@ -67,9 +67,21 @@ def auth_headers(registered):
 
 
 @pytest.fixture
-async def registered_a(client, registration):
+async def registration_a():
+    """Registration data for Tenant A."""
+    return {
+        "tenant_name": "Tenant A Realty",
+        "tenant_slug": "tenant-a",
+        "full_name": "Test Owner A",
+        "email": "ownerA@example.com",
+        "password": "StrongPassword!123",
+    }
+
+
+@pytest.fixture
+async def registered_a(client, registration_a):
     """Register Tenant A and return response JSON."""
-    response = await client.post("/v1/auth/register", json=registration)
+    response = await client.post("/v1/auth/register", json=registration_a)
     assert response.status_code == 201, response.text
     return response.json()
 

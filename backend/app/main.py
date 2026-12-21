@@ -50,11 +50,15 @@ async def root():
 
 # Register all v1 API routes
 # The api_router includes: /projects, /leads, /site-visits, /analytics/speed-to-lead
-# Router already has /api/v1 prefix, so no need to add it here again
+# Router already has /api/v1 prefix internally, so no need to add it here again
 app.include_router(api_router)
 
 # Auth routes under /v1 prefix so tests can reach /v1/auth/register
 app.include_router(auth_router, prefix="/v1")
+
+# Health check endpoints (no tenant isolation needed)
+from app.api.health import router as health_router
+app.include_router(health_router)
 
 
 @app.exception_handler(Exception)

@@ -23,8 +23,8 @@ async def current_user(
 
     try:
         payload = decode_access_token(credentials.credentials)
-        user_id = UUID(payload["sub"])
-        tenant_id = UUID(payload["tenant_id"])
+        user_id = payload["sub"]
+        tenant_id = payload["tenant_id"]
     except Exception:
         raise HTTPException(
             status_code=401,

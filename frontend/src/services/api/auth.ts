@@ -3,27 +3,27 @@ import { api } from './client';
 export type User = { id: number; email: string };
 export type AuthResponse = { access_token: string; token_type: 'bearer'; user: User };
 
-export function requestOtp(email: string) {
-  return api<{ message: string; expires_in_seconds: number; demo_otp?: string; demo_only?: boolean }>('/auth/signup/request-otp', {
-    method: 'POST', body: JSON.stringify({ email }),
+export function login(email: string, password: string, tenantSlug = 'deccan-estates') {
+  return api<AuthResponse>('/v1/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password, tenant_slug: tenantSlug }),
   });
 }
 
-export function verifyOtp(email: string, otp: string) {
-  return api<{ message: string; verification_token: string; expires_in_seconds: number }>('/auth/signup/verify-otp', {
-    method: 'POST', body: JSON.stringify({ email, otp }),
-  });
-}
-
-export function completeSignup(email: string, verification_token: string, password: string) {
-  return api<AuthResponse>('/auth/signup', {
-    method: 'POST', body: JSON.stringify({ email, verification_token, password }),
-  });
-}
-
-export function login(email: string, password: string) {
-  return api<AuthResponse>('/auth/login', {
-    method: 'POST', body: JSON.stringify({ email, password }),
+export function register(
+  tenantName: string,
+  tenantSlug: string,
+  fullName: string,
+  email: string,
+  password: string,
+) {
+  // Enforce minimum 12-character password
+  if (password.length < 12) {
+    throw new Error('Password must be at least 12 characters');
+  }
+  return api<AuthResponse>('/v1/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ tenant_name: tenantName, tenant_slug: tenantSlug, full_name: fullName, email, password }),
   });
 }
 

@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -91,7 +92,7 @@ async def login(db: AsyncSession,email: str,password: str,tenant_slug: str):
 def token_pair(user,refresh):
     return {"access_token":create_access_token(user_id=str(user.id),tenant_id=str(user.tenant_id),token_version=user.token_version),"refresh_token":refresh,"token_type":"bearer","expires_in":settings.access_token_minutes*60}
 async def rotate_refresh(db: AsyncSession, raw: str):
-    row=await db.scalar(select(RefreshSession).where(RefreshSession.token_hash==hash_token(raw)).with_for_update())
+    row=await db.scalar(select(RefreshSession).where(RefreshSession.refresh_token_hash==hash_token(raw)).with_for_update())
     now=datetime.now(timezone.utc)
     expires=row.expires_at if row and row.expires_at.tzinfo else (row.expires_at.replace(tzinfo=timezone.utc) if row else now)
     if not row or row.revoked_at or expires<=now: raise HTTPException(401,"Invalid refresh token")
