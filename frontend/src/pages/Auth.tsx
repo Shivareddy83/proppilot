@@ -12,12 +12,17 @@ export function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [tenantSlug, setTenantSlug] = useState('deccan-estates');
+  const [devOtp, setDevOtp] = useState('');
 
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(''); setLoading(true);
     try {
       const result = await loginApi(email, password, tenantSlug);
       safeSet(TOKEN_KEY, result.access_token);
+      // Show dev OTP if returned (dev mode / email not configured)
+      if (result.dev_otp) {
+        setDevOtp(result.dev_otp);
+      }
       navigate('/dashboard');
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to sign in'); }
     finally { setLoading(false); }
@@ -38,6 +43,10 @@ export function Login() {
         />
       </div>
       {error && <ErrorMessage>{error}</ErrorMessage>}
+      {devOtp && <div className="text-sm text-green-500 rounded-xl border border-green-500/20 bg-green-500/5 px-4 py-3 mt-2">
+        <span className="font-medium">Demo OTP auto-filled:</span> <span className="ml-2 text-mono font-bold text-lg">{devOtp}</span>
+        <span className="text-xs ml-2 opacity-60">(6-digit code, expires in 10 min, shown for demo purposes)</span>
+      </div>}
       <button className="btn btn-primary w-full justify-center" disabled={loading}>{loading ? 'Signing in…' : 'Sign in'}</button>
     </form>
     <AuthFooter text="Don't have an account?" link="/signup" linkText="Sign up"/>

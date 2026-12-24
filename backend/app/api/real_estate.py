@@ -11,7 +11,8 @@ All endpoints enforce strict tenant_id isolation via `current_user` dependency
 from `app.api.deps` which validates JWT and extracts `user.tenant_id`.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Body
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Any, Dict
 
@@ -49,27 +50,84 @@ lead_repo = LeadRepository()
 call_log_repo = CallLogRepository()
 site_visit_repo = SiteVisitRepository()
 
+# Onboarding router prefix
+onboard_router = APIRouter(prefix="/onboard", tags=["onboarding"])
+
+
+@onboard_router.post("/tenant", response_model=None, status_code=201)
+async def create_onboarded_tenant(
+    payload=Body(...),
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """1-click multi-tenant client onboarding.
+
+    Creates a new tenant with owner role and permissions in a single call.
+    The authenticated user must be an owner of an existing tenant.
+
+    Request body:
+    - tenant_name: Human-readable tenant name
+    - tenant_slug: Unique slug (e.g., 'acme-realty')
+    - email: Owner's email address
+    - password: Owner's password (min 12 chars)
+
+    Returns auth credentials for the new tenant's owner.
+    """
+    from app.services.auth import onboard_tenant
+
+    # Only owners can onboard sub-tenants
+    owner_permission = any(
+        permission.code == "users:write"
+        for role in current_user.roles
+        for permission in role.permissions
+    )
+    if not owner_permission:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only tenant owners can onboard new tenants",
+        )
+
+    result = await onboard_tenant(
+        db=session,
+        email=payload.email,
+        password=payload.password,
+        tenant_slug=payload.tenant_slug,
+        tenant_name=payload.tenant_name,
+    )
+    return result
+
+
+# Include onboard routes in main router
+router.include_router(onboard_router)
+
 
 # -----------------------
 # Project Endpoints
 # -----------------------
 
-@router.post("/projects", response_model=None)
+@router.post("/projects", response_model=None, status_code=201)
 async def create_project(
-    payload,
+    payload=Body(...),
     session=Depends(get_db),
     current_user=Depends(get_current_user),
 ):
     """Create a new project for the authenticated tenant."""
     tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    if hasattr(payload, 'model_dump'):
+        payload_dict = payload.model_dump(exclude_unset=True)
+    else:
+        payload_dict = dict(payload)
     project = Project(
-        **payload.model_dump(exclude_unset=True),
+        **payload_dict,
         tenant_id=tenant_id,
     )
     session.add(project)
     await session.flush()
     await session.refresh(project)
-    return {"id": str(project.id), "tenant_id": str(project.tenant_id), **payload.model_dump(exclude_unset=True)}
+    if hasattr(payload, 'model_dump'):
+        return {"id": str(project.id), "tenant_id": str(project.tenant_id), **payload.model_dump(exclude_unset=True)}
+    else:
+        return {"id": str(project.id), "tenant_id": str(project.tenant_id), **payload_dict}
 
 
 @router.get("/projects", response_model=None)
@@ -106,7 +164,7 @@ async def get_project(
 @router.patch("/projects/{project_id}", response_model=None)
 async def update_project(
     project_id: str,
-    payload,
+    payload=Body(...),
     session=Depends(get_db),
     current_user=Depends(get_current_user),
 ):
@@ -149,22 +207,29 @@ async def delete_project(
 # Lead Endpoints
 # -----------------------
 
-@router.post("/leads", response_model=None)
+@router.post("/leads", response_model=None, status_code=201)
 async def create_lead(
-    payload,
+    payload=Body(...),
     session=Depends(get_db),
     current_user=Depends(get_current_user),
 ):
     """Create a new lead for the authenticated tenant."""
     tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    if hasattr(payload, 'model_dump'):
+        payload_dict = payload.model_dump(exclude_unset=True)
+    else:
+        payload_dict = dict(payload)
     lead = Lead(
-        **payload.model_dump(exclude_unset=True),
+        **payload_dict,
         tenant_id=tenant_id,
     )
     session.add(lead)
     await session.flush()
     await session.refresh(lead)
-    return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), **payload.model_dump(exclude_unset=True)}
+    if hasattr(payload, 'model_dump'):
+        return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), "project_id": None, **payload.model_dump(exclude_unset=True)}
+    else:
+        return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), "project_id": None, **payload_dict}
 
 
 @router.get("/leads", response_model=None)
@@ -208,7 +273,7 @@ async def get_lead(
 @router.patch("/leads/{lead_id}", response_model=None)
 async def update_lead(
     lead_id: str,
-    payload,
+    payload=Body(...),
     session=Depends(get_db),
     current_user=Depends(get_current_user),
 ):
@@ -220,12 +285,18 @@ async def update_lead(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Lead not found or access denied",
         )
-    update_data = payload.model_dump(exclude_unset=True, exclude_none=True)
+    if hasattr(payload, 'model_dump'):
+        update_data = payload.model_dump(exclude_unset=True, exclude_none=True)
+    else:
+        update_data = {k: v for k, v in dict(payload).items() if v is not None}
     for field, value in update_data.items():
         setattr(lead, field, value)
     await session.flush()
     await session.refresh(lead)
-    return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), **lead.model_dump(exclude={"id"})}
+    if hasattr(lead, 'model_dump'):
+        return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), **lead.model_dump(exclude={"id"})}
+    else:
+        return {"id": str(lead.id), "tenant_id": str(lead.tenant_id)}
 
 
 @router.delete("/leads/{lead_id}", response_model=None)
@@ -251,23 +322,28 @@ async def delete_lead(
 # SiteVisit Endpoints
 # -----------------------
 
-@router.post("/site-visits", response_model=None)
+@router.post("/site-visits", response_model=None, status_code=201)
 async def create_site_visit(
-    payload,
+    payload=Body(...),
     session=Depends(get_db),
     current_user=Depends(get_current_user),
 ):
     """Create a new site visit for the authenticated tenant."""
     tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    # Convert payload to dict if it's a Pydantic model
+    if hasattr(payload, 'model_dump'):
+        payload_dict = payload.model_dump(exclude_unset=True)
+    else:
+        payload_dict = dict(payload)
     # Validate project and lead belong to tenant
-    project = await project_repo.get_by_id(session, id=payload.project_id, tenant_id=tenant_id)
+    project = await project_repo.get_by_id(session, id=payload_dict.get("project_id"), tenant_id=tenant_id)
     if not project:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project not found or access denied",
         )
 
-    lead = await lead_repo.get_by_id(session, id=payload.lead_id, tenant_id=tenant_id)
+    lead = await lead_repo.get_by_id(session, id=payload_dict.get("lead_id"), tenant_id=tenant_id)
     if not lead:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -275,13 +351,13 @@ async def create_site_visit(
         )
 
     site_visit = SiteVisit(
-        **payload.model_dump(exclude_unset=True),
+        **payload_dict,
         tenant_id=tenant_id,
     )
     session.add(site_visit)
     await session.flush()
     await session.refresh(site_visit)
-    return {"id": str(site_visit.id), "tenant_id": str(site_visit.tenant_id), **site_visit.model_dump(exclude={"id"})}
+    return {"id": str(site_visit.id), "tenant_id": str(site_visit.tenant_id), **site_visit.model_dump(exclude={"id"}), **payload_dict}
 
 
 @router.get("/site-visits", response_model=None)
@@ -322,7 +398,7 @@ async def get_site_visit(
 @router.patch("/site-visits/{visit_id}", response_model=None)
 async def update_site_visit(
     visit_id: str,
-    payload,
+    payload=Body(...),
     session=Depends(get_db),
     current_user=Depends(get_current_user),
 ):
@@ -346,7 +422,7 @@ async def update_site_visit(
 @router.patch("/site-visits/{visit_id}/status", response_model=None)
 async def update_site_visit_status(
     visit_id: str,
-    payload,
+    payload=Body(...),
     session=Depends(get_db),
     current_user=Depends(get_current_user),
 ):
@@ -379,16 +455,16 @@ async def speed_to_lead_analytics(
     Returns average seconds between lead created_at and first_contacted_at,
     total leads, hot leads >= 75, and booked site visits.
     """
-    from sql import func
+    from sqlalchemy import func
 
     # Total leads
     tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
-    total_count_stmt = func.count(Lead.id).where(Lead.tenant_id == tenant_id)
+    total_count_stmt = select(func.count(Lead.id)).where(Lead.tenant_id == tenant_id)
     total_result = await session.execute(total_count_stmt)
     total_leads = total_result.scalar_one()
 
     # Hot leads (AI intent score >= 75)
-    hot_count_stmt = func.count(Lead.id).where(
+    hot_count_stmt = select(func.count(Lead.id)).where(
         Lead.tenant_id == tenant_id,
         Lead.ai_intent_score >= 75,
     )
@@ -396,9 +472,9 @@ async def speed_to_lead_analytics(
     hot_leads = hot_result.scalar_one()
 
     # Average speed-to-lead (seconds from created_at to first_contacted_at)
-    avg_stmt = func.avg(
+    avg_stmt = select(func.avg(
         func.extract("epoch", Lead.first_contacted_at - Lead.created_at)
-    ).where(
+    )).where(
         Lead.tenant_id == tenant_id,
         Lead.first_contacted_at.isnot(None),
     )

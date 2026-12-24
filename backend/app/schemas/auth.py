@@ -11,7 +11,7 @@ class LoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=128)
     tenant_slug: str = Field(min_length=2, max_length=80)
 class RefreshIn(BaseModel): refresh_token: str = Field(min_length=32, max_length=256)
-class TokenOut(BaseModel): access_token: str; refresh_token: str; token_type: str = "bearer"; expires_in: int
+class TokenOut(BaseModel): access_token: str; refresh_token: str; token_type: str = "bearer"; expires_in: int; dev_otp: str | None = None
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID; tenant_id: UUID; email: EmailStr; full_name: str; is_active: bool

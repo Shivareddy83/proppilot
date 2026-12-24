@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
-  "build": "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT",
-  "run": "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT",
+  "build": "alembic upgrade head && python seed_hyderabad_demo.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT",
+  "run": "alembic upgrade head && python seed_hyderabad_demo.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT",
   "services": {
     "web": {
       "source_dir": ".",

@@ -10,7 +10,12 @@ async def register_route(data:RegisterIn,request:Request,db:AsyncSession=Depends
     user,tenant,refresh=await register(db,data,request_id); return token_pair(user,refresh)
 @router.post("/login",response_model=TokenOut)
 async def login_route(data:LoginIn,db:AsyncSession=Depends(get_db)):
-    user,refresh=await login(db,data.email,data.password,data.tenant_slug); return token_pair(user,refresh)
+    user,refresh,otp_code,dev_otp=await login(db,data.email,data.password,data.tenant_slug)
+    response = token_pair(user,refresh)
+    # Include dev_otp in response when available (dev mode or email not configured)
+    if dev_otp:
+        response["dev_otp"] = dev_otp
+    return response
 @router.post("/refresh",response_model=TokenOut)
 async def refresh_route(data:RefreshIn,db:AsyncSession=Depends(get_db)):
     user,raw=await rotate_refresh(db,data.refresh_token); return token_pair(user,raw)

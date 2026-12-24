@@ -33,7 +33,7 @@ async def current_user(
 
     statement = (
         select(User)
-        .options(selectinload(User.roles).selectinload(Role.permissions))
+        .options(selectinload(User.roles))
         .where(
             User.id == user_id,
             User.tenant_id == tenant_id,
