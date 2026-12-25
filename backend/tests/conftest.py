@@ -93,6 +93,18 @@ def auth_headers_a(registered_a):
 
 
 @pytest.fixture
+async def registration_b():
+    """Registration data for Tenant B."""
+    return {
+        "tenant_name": "Second Realty",
+        "tenant_slug": "second-realty",
+        "full_name": "Second Owner",
+        "email": "second@example.com",
+        "password": "StrongPassword!123",
+    }
+
+
+@pytest.fixture
 async def registered_b(client, registration_b):
     """Register Tenant B and return response JSON."""
     response = await client.post("/v1/auth/register", json=registration_b)
@@ -156,24 +168,4 @@ async def db_tenant_a_lead(client, auth_headers, db_tenant_a):
     }
     response = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
     assert response.status_code == 201
-    return response.json()
-
-
-@pytest.fixture
-async def registration_b():
-    """Registration data for Tenant B."""
-    return {
-        "tenant_name": "Second Realty",
-        "tenant_slug": "second-realty",
-        "full_name": "Second Owner",
-        "email": "second@example.com",
-        "password": "StrongPassword!123",
-    }
-
-
-@pytest.fixture
-async def registered_b(client, registration_b):
-    """Register Tenant B and return response JSON."""
-    response = await client.post("/v1/auth/register", json=registration_b)
-    assert response.status_code == 201, response.text
     return response.json()

@@ -54,7 +54,7 @@ async def current_user(
 def require_permission(code: str):
     async def checker(user: User = Depends(current_user)):
         has_permission = any(
-            permission.code == code
+            permission == code
             for role in user.roles
             for permission in role.permissions
         )

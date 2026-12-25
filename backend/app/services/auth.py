@@ -1,4 +1,5 @@
 import json
+import secrets
 import httpx, os
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
@@ -120,11 +121,11 @@ async def request_password_reset(db: AsyncSession,email: str,tenant_slug: str):
     user=await db.scalar(select(User).where(User.tenant_id==tenant.id,User.email==email.lower())) if tenant else None
     # Generic response prevents account enumeration. Delivery is intentionally mocked in this foundation.
     if user:
-        raw=new_opaque_token(); db.add(OneTimeToken(user_id=user.id,purpose="password_reset",token_hash=hash_token(raw),expires_at=datetime.now(timezone.utc)+timedelta(minutes=settings.password_reset_minutes))); await db.commit()
+        raw=new_opaque_token(); db.add(OneTimeToken(user_id=user.id,purpose="password_reset",token=hash_token(raw),expires_at=datetime.now(timezone.utc)+timedelta(minutes=settings.password_reset_minutes))); await db.commit()
         if settings.mock_mode: return raw
     return None
 async def confirm_password_reset(db: AsyncSession,raw: str,new_password: str):
-    row=await db.scalar(select(OneTimeToken).where(OneTimeToken.token_hash==hash_token(raw),OneTimeToken.purpose=="password_reset").with_for_update())
+    row=await db.scalar(select(OneTimeToken).where(OneTimeToken.token==hash_token(raw),OneTimeToken.purpose=="password_reset").with_for_update())
     now=datetime.now(timezone.utc)
     expires=row.expires_at if row and row.expires_at.tzinfo else (row.expires_at.replace(tzinfo=timezone.utc) if row else now)
     if not row or row.used_at or expires<=now: raise HTTPException(400,"Invalid or expired reset token")
@@ -240,7 +241,7 @@ async def onboard_tenant(db: AsyncSession, email: str, password: str, tenant_slu
 
 
 async def accept_invitation(db: AsyncSession, raw: str, password: str):
-    row=await db.scalar(select(OneTimeToken).where(OneTimeToken.token_hash==hash_token(raw),OneTimeToken.purpose=="invitation").with_for_update())
+    row=await db.scalar(select(OneTimeToken).where(OneTimeToken.token==hash_token(raw),OneTimeToken.purpose=="invitation").with_for_update())
     now=datetime.now(timezone.utc)
     expires=row.expires_at if row and row.expires_at.tzinfo else (row.expires_at.replace(tzinfo=timezone.utc) if row else now)
     if not row or row.used_at or expires<=now: raise HTTPException(400,"Invalid or expired invitation")
@@ -250,7 +251,7 @@ async def accept_invitation(db: AsyncSession, raw: str, password: str):
     await db.commit()
 
 async def invitation_accept(db: AsyncSession, raw: str, password: str):
-    row=await db.scalar(select(OneTimeToken).where(OneTimeToken.token_hash==hash_token(raw),OneTimeToken.purpose=="invitation").with_for_update())
+    row=await db.scalar(select(OneTimeToken).where(OneTimeToken.token==hash_token(raw),OneTimeToken.purpose=="invitation").with_for_update())
     now=datetime.now(timezone.utc)
     expires=row.expires_at if row and row.expires_at.tzinfo else (row.expires_at.replace(tzinfo=timezone.utc) if row else now)
     if not row or row.used_at or expires<=now: raise HTTPException(400,"Invalid or expired invitation")

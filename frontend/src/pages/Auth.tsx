@@ -5,6 +5,10 @@ import { safeGet, safeRemove, safeSet } from '../services/storage';
 
 const TOKEN_KEY = 'proppilot_access_token';
 
+export type User = { id: number; email: string };
+
+export type AuthResponse = { access_token: string; token_type: 'bearer'; user: User; dev_otp?: string };
+
 export function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
@@ -82,7 +86,6 @@ export function Signup() {
 
   const titles = { tenant: 'Create your workspace' };
   const subtitles = { tenant: 'Enter your builder name, workspace slug, and account details.' };
-  const submit = submit;
 
   return <AuthShell title={titles[step]} subtitle={subtitles[step]}>
     <form className="space-y-4 mt-7" onSubmit={submit}>

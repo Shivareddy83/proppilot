@@ -13,10 +13,10 @@ async def create_tenant(data:TenantCreate,request:Request,user=Depends(current_u
     tenant=Tenant(name=data.name,slug=data.slug); db.add(tenant); await db.flush()
     # This endpoint switches the authenticated account to the newly created tenant.
     user.tenant_id=tenant.id; user.roles.clear()
-    perms=list((await db.scalars(select(Permission).where(Permission.code.in_(["users:read","users:write","roles:write","tenant:read"])))).all())
+    perms=[p.code for p in (await db.scalars(select(Permission).where(Permission.code.in_(["users:read","users:write","roles:write","tenant:read"])))).all()]
     role=Role(tenant_id=tenant.id,name="Owner",description="Tenant owner",is_system=True,permissions=perms)
     user.roles.append(role)
-    await audit(db,tenant.id,user.id,"tenant.created","tenant",tenant.id,request.state.request_id)
+    await audit(db,tenant.id,user.id,"tenant.created","tenant",tenant.id,request_id=getattr(request.state, "request_id", None))
     await db.commit(); return TenantOut(id=str(tenant.id),name=tenant.name,slug=tenant.slug)
 @router.get("/me",response_model=TenantOut)
 async def tenant_me(user=Depends(require_permission("tenant:read")),db:AsyncSession=Depends(get_db)):

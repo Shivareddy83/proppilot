@@ -17,6 +17,8 @@ from app.db.session import init_db
 # Import routers
 from app.api.v1 import api_router
 from app.api.auth import router as auth_router
+from app.api.users import router as users_router
+from app.api.tenants import router as tenants_router
 
 app = FastAPI(
     title="PropMental - Real Estate Revenue Protection OS",
@@ -55,6 +57,10 @@ app.include_router(api_router)
 
 # Auth routes under /v1 prefix so tests can reach /v1/auth/register
 app.include_router(auth_router, prefix="/v1")
+
+# Users and Tenants endpoints
+app.include_router(users_router, prefix="/v1")
+app.include_router(tenants_router, prefix="/v1")
 
 # Health check endpoints (no tenant isolation needed)
 from app.api.health import router as health_router

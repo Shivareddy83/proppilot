@@ -7,7 +7,6 @@ No client-supplied tenant_id may grant access.
 """
 
 from typing import Optional, List
-from uuid import UUID
 
 from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,19 +19,19 @@ from app.repositories.base import BaseRepository
 class ProjectRepository(BaseRepository[Project]):
     """Tenant-scoped repository for Project model."""
 
-    async def get_by_id(self, session: AsyncSession, id: UUID, *, tenant_id: UUID) -> Optional[Project]:
+    async def get_by_id(self, session: AsyncSession, id: str, *, tenant_id: str) -> Optional[Project]:
         """Get a project by ID with tenant scoping."""
         stmt = select(Project).where(Project.id == id, Project.tenant_id == tenant_id)
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_by_tenant(self, session: AsyncSession, *, tenant_id: UUID) -> List[Project]:
+    async def get_by_tenant(self, session: AsyncSession, *, tenant_id: str) -> List[Project]:
         """Get all projects for a tenant."""
         stmt = select(Project).where(Project.tenant_id == tenant_id).order_by(Project.created_at.desc())
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_with_lead_count(self, session: AsyncSession, *, tenant_id: UUID) -> List[dict]:
+    async def get_with_lead_count(self, session: AsyncSession, *, tenant_id: str) -> List[dict]:
         """Get projects with lead counts for analytics."""
         from sqlalchemy import func
         stmt = select(
@@ -50,7 +49,7 @@ class ProjectRepository(BaseRepository[Project]):
             for row in result.all()
         ]
 
-    async def search(self, session: AsyncSession, *, tenant_id: UUID, name_filter: Optional[str] = None) -> List[Project]:
+    async def search(self, session: AsyncSession, *, tenant_id: str, name_filter: Optional[str] = None) -> List[Project]:
         """Search projects by name within tenant."""
         stmt = select(Project).where(Project.tenant_id == tenant_id)
         if name_filter:
@@ -63,19 +62,19 @@ class ProjectRepository(BaseRepository[Project]):
 class LeadRepository(BaseRepository[Lead]):
     """Tenant-scoped repository for Lead model."""
 
-    async def get_by_id(self, session: AsyncSession, id: UUID, *, tenant_id: UUID) -> Optional[Lead]:
+    async def get_by_id(self, session: AsyncSession, id: str, *, tenant_id: str) -> Optional[Lead]:
         """Get a lead by ID with tenant scoping."""
         stmt = select(Lead).where(Lead.id == id, Lead.tenant_id == tenant_id)
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_by_tenant(self, session: AsyncSession, *, tenant_id: UUID) -> List[Lead]:
+    async def get_by_tenant(self, session: AsyncSession, *, tenant_id: str) -> List[Lead]:
         """Get all leads for a tenant."""
         stmt = select(Lead).where(Lead.tenant_id == tenant_id).order_by(Lead.created_at.desc())
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_by_project(self, session: AsyncSession, *, project_id: UUID, tenant_id: UUID) -> List[Lead]:
+    async def get_by_project(self, session: AsyncSession, *, project_id: str, tenant_id: str) -> List[Lead]:
         """Get all leads for a project within tenant."""
         stmt = select(Lead).where(
             Lead.project_id == project_id, Lead.tenant_id == tenant_id
@@ -83,7 +82,7 @@ class LeadRepository(BaseRepository[Lead]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_hot_leads(self, session: AsyncSession, *, tenant_id: UUID) -> List[Lead]:
+    async def get_hot_leads(self, session: AsyncSession, *, tenant_id: str) -> List[Lead]:
         """Get leads with AI intent score >= 75 (hot leads)."""
         stmt = select(Lead).where(
             Lead.tenant_id == tenant_id,
@@ -93,7 +92,7 @@ class LeadRepository(BaseRepository[Lead]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_by_source(self, session: AsyncSession, *, tenant_id: UUID, source: str) -> List[Lead]:
+    async def get_by_source(self, session: AsyncSession, *, tenant_id: str, source: str) -> List[Lead]:
         """Get leads by source within tenant."""
         stmt = select(Lead).where(
             Lead.tenant_id == tenant_id,
@@ -102,7 +101,7 @@ class LeadRepository(BaseRepository[Lead]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def search_by_intent(self, session: AsyncSession, *, tenant_id: UUID, min_score: int = 50) -> List[Lead]:
+    async def search_by_intent(self, session: AsyncSession, *, tenant_id: str, min_score: int = 50) -> List[Lead]:
         """Search leads by minimum AI intent score."""
         stmt = select(Lead).where(
             Lead.tenant_id == tenant_id,
@@ -111,7 +110,7 @@ class LeadRepository(BaseRepository[Lead]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_by_language(self, session: AsyncSession, *, tenant_id: UUID, language: str) -> List[Lead]:
+    async def get_by_language(self, session: AsyncSession, *, tenant_id: str, language: str) -> List[Lead]:
         """Get leads by preferred language."""
         stmt = select(Lead).where(
             Lead.tenant_id == tenant_id,
@@ -120,7 +119,7 @@ class LeadRepository(BaseRepository[Lead]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_status_counts(self, session: AsyncSession, *, tenant_id: UUID) -> dict:
+    async def get_status_counts(self, session: AsyncSession, *, tenant_id: str) -> dict:
         """Get lead status counts for a tenant."""
         from sqlalchemy import func
         stmt = select(
@@ -133,19 +132,19 @@ class LeadRepository(BaseRepository[Lead]):
 class CallLogRepository(BaseRepository[CallLog]):
     """Tenant-scoped repository for CallLog model."""
 
-    async def get_by_id(self, session: AsyncSession, id: UUID, *, tenant_id: UUID) -> Optional[CallLog]:
+    async def get_by_id(self, session: AsyncSession, id: str, *, tenant_id: str) -> Optional[CallLog]:
         """Get a call log by ID with tenant scoping."""
         stmt = select(CallLog).where(CallLog.id == id, CallLog.tenant_id == tenant_id)
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_by_tenant(self, session: AsyncSession, *, tenant_id: UUID) -> List[CallLog]:
+    async def get_by_tenant(self, session: AsyncSession, *, tenant_id: str) -> List[CallLog]:
         """Get all call logs for a tenant."""
         stmt = select(CallLog).where(CallLog.tenant_id == tenant_id).order_by(CallLog.created_at.desc())
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_by_lead(self, session: AsyncSession, *, lead_id: UUID, tenant_id: UUID) -> List[CallLog]:
+    async def get_by_lead(self, session: AsyncSession, *, lead_id: str, tenant_id: str) -> List[CallLog]:
         """Get all call logs for a lead within tenant."""
         stmt = select(CallLog).where(
             CallLog.lead_id == lead_id, CallLog.tenant_id == tenant_id
@@ -153,7 +152,7 @@ class CallLogRepository(BaseRepository[CallLog]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_by_channel(self, session: AsyncSession, *, tenant_id: UUID, channel: str) -> List[CallLog]:
+    async def get_by_channel(self, session: AsyncSession, *, tenant_id: str, channel: str) -> List[CallLog]:
         """Get call logs by channel (Voice/WhatsApp)."""
         stmt = select(CallLog).where(
             CallLog.tenant_id == tenant_id,
@@ -162,7 +161,7 @@ class CallLogRepository(BaseRepository[CallLog]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_by_language(self, session: AsyncSession, *, tenant_id: UUID, language: str) -> List[CallLog]:
+    async def get_by_language(self, session: AsyncSession, *, tenant_id: str, language: str) -> List[CallLog]:
         """Get call logs by language used."""
         stmt = select(CallLog).where(
             CallLog.tenant_id == tenant_id,
@@ -171,7 +170,7 @@ class CallLogRepository(BaseRepository[CallLog]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_latest(self, session: AsyncSession, *, tenant_id: UUID, limit: int = 10) -> List[CallLog]:
+    async def get_latest(self, session: AsyncSession, *, tenant_id: str, limit: int = 10) -> List[CallLog]:
         """Get latest call logs for a tenant."""
         stmt = select(CallLog).where(CallLog.tenant_id == tenant_id).order_by(
             CallLog.created_at.desc()
@@ -183,7 +182,7 @@ class CallLogRepository(BaseRepository[CallLog]):
 class SiteVisitRepository(BaseRepository[SiteVisit]):
     """Tenant-scoped repository for SiteVisit model."""
 
-    async def get_by_id(self, session: AsyncSession, id: UUID, *, tenant_id: UUID) -> Optional[SiteVisit]:
+    async def get_by_id(self, session: AsyncSession, id: str, *, tenant_id: str) -> Optional[SiteVisit]:
         """Get a site visit by ID with tenant scoping."""
         stmt = select(SiteVisit).where(
             SiteVisit.id == id, SiteVisit.tenant_id == tenant_id
@@ -191,7 +190,7 @@ class SiteVisitRepository(BaseRepository[SiteVisit]):
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_by_tenant(self, session: AsyncSession, *, tenant_id: UUID) -> List[SiteVisit]:
+    async def get_by_tenant(self, session: AsyncSession, *, tenant_id: str) -> List[SiteVisit]:
         """Get all site visits for a tenant."""
         stmt = select(SiteVisit).where(SiteVisit.tenant_id == tenant_id).order_by(
             SiteVisit.scheduled_at.desc()
@@ -199,7 +198,7 @@ class SiteVisitRepository(BaseRepository[SiteVisit]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_upcoming(self, session: AsyncSession, *, tenant_id: UUID) -> List[SiteVisit]:
+    async def get_upcoming(self, session: AsyncSession, *, tenant_id: str) -> List[SiteVisit]:
         """Get upcoming scheduled site visits."""
         from datetime import datetime
         stmt = select(SiteVisit).where(
@@ -210,7 +209,7 @@ class SiteVisitRepository(BaseRepository[SiteVisit]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_by_lead(self, session: AsyncSession, *, lead_id: UUID, tenant_id: UUID) -> Optional[SiteVisit]:
+    async def get_by_lead(self, session: AsyncSession, *, lead_id: str, tenant_id: str) -> Optional[SiteVisit]:
         """Get site visit for a lead within tenant."""
         stmt = select(SiteVisit).where(
             SiteVisit.lead_id == lead_id, SiteVisit.tenant_id == tenant_id
@@ -218,7 +217,7 @@ class SiteVisitRepository(BaseRepository[SiteVisit]):
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_by_project(self, session: AsyncSession, *, project_id: UUID, tenant_id: UUID) -> List[SiteVisit]:
+    async def get_by_project(self, session: AsyncSession, *, project_id: str, tenant_id: str) -> List[SiteVisit]:
         """Get site visits for a project within tenant."""
         stmt = select(SiteVisit).where(
             SiteVisit.project_id == project_id, SiteVisit.tenant_id == tenant_id
@@ -226,7 +225,7 @@ class SiteVisitRepository(BaseRepository[SiteVisit]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_status_counts(self, session: AsyncSession, *, tenant_id: UUID) -> dict:
+    async def get_status_counts(self, session: AsyncSession, *, tenant_id: str) -> dict:
         """Get site visit status counts for a tenant."""
         from sqlalchemy import func
         stmt = select(
@@ -236,7 +235,7 @@ class SiteVisitRepository(BaseRepository[SiteVisit]):
         return {row[0]: row[1] for row in result.all()}
 
     async def get_scheduled_visits(
-        self, session: AsyncSession, *, tenant_id: UUID
+        self, session: AsyncSession, *, tenant_id: str
     ) -> List[SiteVisit]:
         """Get all scheduled site visits."""
         stmt = select(SiteVisit).where(
@@ -246,7 +245,7 @@ class SiteVisitRepository(BaseRepository[SiteVisit]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_completed(self, session: AsyncSession, *, tenant_id: UUID) -> List[SiteVisit]:
+    async def get_completed(self, session: AsyncSession, *, tenant_id: str) -> List[SiteVisit]:
         """Get completed site visits."""
         stmt = select(SiteVisit).where(
             SiteVisit.tenant_id == tenant_id,
@@ -255,7 +254,7 @@ class SiteVisitRepository(BaseRepository[SiteVisit]):
         result = await session.execute(stmt)
         return result.scalars().all()
 
-    async def get_no_shows(self, session: AsyncSession, *, tenant_id: UUID) -> List[SiteVisit]:
+    async def get_no_shows(self, session: AsyncSession, *, tenant_id: str) -> List[SiteVisit]:
         """Get no-show site visits."""
         stmt = select(SiteVisit).where(
             SiteVisit.tenant_id == tenant_id,

@@ -2,7 +2,7 @@ from typing import Generic, List, Optional, TypeVar, Type
 from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.entities import Project, Lead, CallLog, SiteVisit
+from app.models.entities import Project, Lead, CallLog, SiteVisit, User
 
 
 T = TypeVar("T")

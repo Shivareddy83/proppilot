@@ -14,7 +14,7 @@ class RefreshIn(BaseModel): refresh_token: str = Field(min_length=32, max_length
 class TokenOut(BaseModel): access_token: str; refresh_token: str; token_type: str = "bearer"; expires_in: int; dev_otp: str | None = None
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    id: UUID; tenant_id: UUID; email: EmailStr; full_name: str; is_active: bool
+    id: UUID; tenant_id: UUID; email: EmailStr; name: str; is_active: bool
 class TenantCreate(BaseModel): name: str = Field(min_length=2, max_length=180); slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 class TenantOut(BaseModel): id: UUID; name: str; slug: str
 class PasswordResetRequest(BaseModel): email: EmailStr; tenant_slug: str

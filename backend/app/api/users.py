@@ -18,11 +18,12 @@ async def create_user(data:InviteIn,request:Request,user=Depends(require_permiss
     if exists: raise HTTPException(409,"User already exists")
     # Invitation acceptance is represented by an inactive account with a random unusable credential.
     import secrets
-    obj=User(tenant_id=user.tenant_id,email=data.email.lower(),full_name=data.full_name,password_hash=hash_password(secrets.token_urlsafe(32)),is_active=False)
+    obj=User(tenant_id=user.tenant_id,email=data.email.lower(),name=data.full_name,password_hash=hash_password(secrets.token_urlsafe(32)),is_active=False)
     db.add(obj); await db.flush()
     invite_token=new_opaque_token()
-    db.add(OneTimeToken(user_id=obj.id,purpose="invitation",token_hash=hash_token(invite_token),expires_at=datetime.now(timezone.utc)+timedelta(hours=settings.invitation_hours)))
-    await audit(db,user.tenant_id,user.id,"user.invited","user",obj.id,request.state.request_id); await db.commit(); await db.refresh(obj)
+    db.add(OneTimeToken(tenant_id=user.tenant_id,user_id=obj.id,email=data.email.lower(),purpose="invitation",token=hash_token(invite_token),expires_at=datetime.now(timezone.utc)+timedelta(hours=settings.invitation_hours)))
+    request_id=getattr(request.state, "request_id", None)
+    await audit(db,user.tenant_id,user.id,"user.invited","user",obj.id,request_id); await db.commit(); await db.refresh(obj)
     result=UserOut.model_validate(obj).model_dump(mode="json")
     if settings.mock_mode: result["mock_invitation_token"]=invite_token
     return result

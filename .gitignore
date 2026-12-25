@@ -1,55 +1,12 @@
-# Environment files
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# Dependencies
-node_modules/
-pnpm-lock.yaml
-yarn.lock
-pnpm-lock.yaml
-
-# Python
+﻿.env
+.env.*
+!.env.example
+.venv/
+venv/
 __pycache__/
 *.pyc
-*.pyo
-*.pyd
-venv/
-.env/
-
-# Database
 *.db
 *.sqlite3
-alembic/
-
-# IDE
-.idea/
-.vscode/
-*.ttl
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Claude Code session artifacts
-.claude/
-CLAUDE.md
-MASTER_PROMPT.md
-FOUNDATION_FIXES.md
-
-# Test and coverage caches
-.pytest_cache/
-.coverage
-htmlcov/
-
-# Python package artifacts
-*.egg-info/
+node_modules/
+.next/
 dist/
-build/
-
-# Deployment infrastructure
-.vercel/
-.render/
-.railway/

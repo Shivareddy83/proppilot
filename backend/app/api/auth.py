@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
-from app.schemas.auth import RegisterIn,LoginIn,RefreshIn,TokenOut,PasswordResetRequest,PasswordResetConfirm,InvitationAccept
+from app.api.deps import current_user
+from app.schemas.auth import RegisterIn,LoginIn,RefreshIn,TokenOut,PasswordResetRequest,PasswordResetConfirm,InvitationAccept,UserOut
 from app.services.auth import register,login,token_pair,rotate_refresh,revoke_refresh,request_password_reset,confirm_password_reset,accept_invitation
 router=APIRouter(prefix="/auth",tags=["authentication"])
 @router.post("/register",response_model=TokenOut,status_code=201)
@@ -34,3 +35,15 @@ async def reset_confirm(data:PasswordResetConfirm,db:AsyncSession=Depends(get_db
 @router.post("/invitation-accept")
 async def invitation_accept(data:InvitationAccept,db:AsyncSession=Depends(get_db)):
     await accept_invitation(db,data.token,data.password); return {"message":"Invitation accepted"}
+
+
+@router.get("/me", response_model=UserOut)
+async def auth_me(user=Depends(current_user)):
+    """Get current authenticated user info including tenant_id."""
+    return UserOut(
+        id=user.id,
+        tenant_id=user.tenant_id,
+        email=user.email,
+        name=user.name,
+        is_active=user.is_active,
+    )

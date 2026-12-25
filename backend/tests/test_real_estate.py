@@ -21,7 +21,7 @@ from app.models.entities import Project, Lead, SiteVisit
 class TestProjectCRUD:
     """CRUD tests for Project with multi-tenant isolation."""
 
-    async def test_create_project(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict):
+    async def test_create_project(self, client: AsyncClient, auth_headers: dict):
         """Test creating a project for the authenticated tenant."""
         project_data = {
             "name": "Test Project Hyderabad",
@@ -38,34 +38,75 @@ class TestProjectCRUD:
         assert data["name"] == "Test Project Hyderabad"
         assert data["rera_id"] == "TS/123/ABC/2024"
         assert data["micro_market"] == "Kokapet"
-        assert data["tenant_id"] == db_tenant_a["tenant_id"]
+        assert data["tenant_id"] == (await client.get("/v1/auth/me", headers=auth_headers)).json()["tenant_id"]
 
-    async def test_list_projects(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict):
+    async def test_list_projects(self, client: AsyncClient, auth_headers: dict):
         """Test listing projects for the authenticated tenant."""
+        # Create a project first (each test runs in fresh DB, so must create its own data)
+        project_data = {
+            "name": "Test Project Hyderabad",
+            "rera_id": "TS/123/ABC/2024",
+            "micro_market": "Kokapet",
+            "bhk_configs": "2BHK, 3BHK",
+            "starting_price": 50000000,
+            "brochure_url": "https://example.com/brochure.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet",
+        }
+        create_resp = await client.post("/v1/projects", json=project_data, headers=auth_headers)
+        assert create_resp.status_code == 201, create_resp.text
+        project_id = create_resp.json()["id"]
+
         response = await client.get("/v1/projects", headers=auth_headers)
         assert response.status_code == 200
         data = response.json()
         assert len(data) >= 1
         # Verify all projects belong to tenant A
         for project in data:
-            assert project["tenant_id"] == db_tenant_a["tenant_id"]
+            assert project["tenant_id"] == (await client.get("/v1/auth/me", headers=auth_headers)).json()["tenant_id"]
 
-    async def test_get_project(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict):
+    async def test_get_project(self, client: AsyncClient, auth_headers: dict):
         """Test getting a single project."""
-        response = await client.get(f"/v1/projects/{db_tenant_a['id']}", headers=auth_headers)
+        project_data = {
+            "name": "Test Project Hyderabad",
+            "rera_id": "TS/123/ABC/2024",
+            "micro_market": "Kokapet",
+            "bhk_configs": "2BHK, 3BHK",
+            "starting_price": 50000000,
+            "brochure_url": "https://example.com/brochure.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet",
+        }
+        create_resp = await client.post("/v1/projects", json=project_data, headers=auth_headers)
+        assert create_resp.status_code == 201, create_resp.text
+        project_id = create_resp.json()["id"]
+
+        # Get the project
+        response = await client.get(f"/v1/projects/{project_id}", headers=auth_headers)
         assert response.status_code == 200
         data = response.json()
         assert data["name"] == "Test Project Hyderabad"
-        assert data["id"] == db_tenant_a["id"]
+        assert data["id"] == project_id
 
-    async def test_update_project(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict):
+    async def test_update_project(self, client: AsyncClient, auth_headers: dict):
         """Test updating a project."""
+        project_data = {
+            "name": "Test Project Hyderabad",
+            "rera_id": "TS/123/ABC/2024",
+            "micro_market": "Kokapet",
+            "bhk_configs": "2BHK, 3BHK",
+            "starting_price": 50000000,
+            "brochure_url": "https://example.com/brochure.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet",
+        }
+        create_resp = await client.post("/v1/projects", json=project_data, headers=auth_headers)
+        assert create_resp.status_code == 201, create_resp.text
+        project_id = create_resp.json()["id"]
+
+        # Update the project
         update_data = {
             "name": "Updated Project Name",
-            "rera_id": "TS/123/ABC/2024",
         }
-        response = await client.put(
-            f"/v1/projects/{db_tenant_a['id']}",
+        response = await client.patch(
+            f"/v1/projects/{project_id}",
             json=update_data,
             headers=auth_headers,
         )
@@ -73,10 +114,24 @@ class TestProjectCRUD:
         data = response.json()
         assert data["name"] == "Updated Project Name"
 
-    async def test_delete_project(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict):
+    async def test_delete_project(self, client: AsyncClient, auth_headers: dict):
         """Test deleting a project."""
+        project_data = {
+            "name": "Test Project Hyderabad",
+            "rera_id": "TS/123/ABC/2024",
+            "micro_market": "Kokapet",
+            "bhk_configs": "2BHK, 3BHK",
+            "starting_price": 50000000,
+            "brochure_url": "https://example.com/brochure.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet",
+        }
+        create_resp = await client.post("/v1/projects", json=project_data, headers=auth_headers)
+        assert create_resp.status_code == 201, create_resp.text
+        project_id = create_resp.json()["id"]
+
+        # Delete the project
         response = await client.delete(
-            f"/v1/projects/{db_tenant_a['id']}",
+            f"/v1/projects/{project_id}",
             headers=auth_headers,
         )
         assert response.status_code == 204
@@ -86,7 +141,7 @@ class TestProjectCRUD:
 class TestLeadCRUD:
     """CRUD tests for Lead with multi-tenant isolation."""
 
-    async def test_create_lead(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict):
+    async def test_create_lead(self, client: AsyncClient, auth_headers: dict):
         """Test creating a lead for the authenticated tenant."""
         lead_data = {
             "name": "Test Buyer Rajesh",
@@ -102,25 +157,27 @@ class TestLeadCRUD:
         assert data["name"] == "Test Buyer Rajesh"
         assert data["phone"] == "+91-9876543210"
         assert data["source"] == "Meta Ads"
-        assert data["tenant_id"] == db_tenant_a["tenant_id"]
+        assert data["tenant_id"] == (await client.get("/v1/auth/me", headers=auth_headers)).json()["tenant_id"]
         assert data["project_id"] is None
 
-    async def test_list_leads(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict, db_tenant_a_lead: dict):
+    async def test_list_leads(self, client: AsyncClient, auth_headers: dict):
         """Test listing leads for the authenticated tenant."""
-        # Create a lead first
+        # Create a lead first (each test runs in fresh DB, so must create its own data)
         lead_data = {"name": "Lead One", "phone": "+91-9876543211", "source": "Website", "preferred_language": "te-IN"}
-        await client.post("/v1/leads", json=lead_data, headers=auth_headers)
+        create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
+        assert create_resp.status_code == 201, create_resp.text
+        lead_id = create_resp.json()["id"]
 
         response = await client.get("/v1/leads", headers=auth_headers)
         assert response.status_code == 200
         data = response.json()
         assert len(data) >= 1
 
-    async def test_get_lead(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict):
+    async def test_get_lead(self, client: AsyncClient, auth_headers: dict):
         """Test getting a single lead by ID."""
-        # Create lead first
         lead_data = {"name": "Lead To Get", "phone": "+91-9876543212", "source": "99acres", "preferred_language": "hi-IN"}
         create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
+        assert create_resp.status_code == 201, create_resp.text
         lead_id = create_resp.json()["id"]
 
         # Get the lead
@@ -129,11 +186,11 @@ class TestLeadCRUD:
         data = response.json()
         assert data["id"] == lead_id
 
-    async def test_update_lead(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict):
+    async def test_update_lead(self, client: AsyncClient, auth_headers: dict):
         """Test updating a lead."""
-        # Create lead first
         lead_data = {"name": "Lead To Update", "phone": "+91-9876543213", "source": "MagicBricks", "preferred_language": "en-IN"}
         create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
+        assert create_resp.status_code == 201, create_resp.text
         lead_id = create_resp.json()["id"]
 
         # Update the lead
@@ -145,18 +202,18 @@ class TestLeadCRUD:
         assert data["status"] == "Qualified"
         assert data["ai_intent_score"] == 85
 
-    async def test_delete_lead(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict):
+    async def test_delete_lead(self, client: AsyncClient, auth_headers: dict):
         """Test deleting a lead."""
-        # Create lead first
         lead_data = {"name": "Lead To Delete", "phone": "+91-9876543214", "source": "Website", "preferred_language": "en-IN"}
         create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
+        assert create_resp.status_code == 201, create_resp.text
         lead_id = create_resp.json()["id"]
 
         # Delete the lead
         response = await client.delete(f"/v1/leads/{lead_id}", headers=auth_headers)
         assert response.status_code == 204
 
-    async def test_tenant_isolation_lead(self, client: AsyncClient, auth_headers_a: dict, auth_headers_b: dict, db_tenant_a: dict, db_tenant_b: dict, db_tenant_a_lead: dict):
+    async def test_tenant_isolation_lead(self, client: AsyncClient, auth_headers_a: dict, auth_headers_b: dict):
         """Test that Tenant B cannot access Tenant A's leads."""
         # Create a lead for tenant A
         lead_data = {"name": "Tenant A Lead", "phone": "+91-9876543215", "source": "Website", "preferred_language": "en-IN"}
@@ -172,29 +229,69 @@ class TestLeadCRUD:
 class TestSiteVisitCRUD:
     """CRUD tests for SiteVisit with multi-tenant isolation."""
 
-    async def test_create_site_visit(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict, db_tenant_a_lead: dict):
+    async def test_create_site_visit(self, client: AsyncClient, auth_headers: dict):
         """Test creating a site visit for the authenticated tenant."""
+        # Create a lead first (each test runs in fresh DB, so must create its own data)
+        lead_data = {"name": "Lead For Visit", "phone": "+91-9876543210", "source": "Website", "preferred_language": "en-IN"}
+        create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
+        assert create_resp.status_code == 201, create_resp.text
+        lead_id = create_resp.json()["id"]
+
+        # Create a project first
+        project_data = {
+            "name": "Test Project Hyderabad",
+            "rera_id": "TS/123/ABC/2024",
+            "micro_market": "Kokapet",
+            "bhk_configs": "2BHK, 3BHK",
+            "starting_price": 50000000,
+            "brochure_url": "https://example.com/brochure.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet",
+        }
+        create_proj_resp = await client.post("/v1/projects", json=project_data, headers=auth_headers)
+        assert create_proj_resp.status_code == 201, create_proj_resp.text
+        project_id = create_proj_resp.json()["id"]
+
         visit_data = {
-            "lead_id": db_tenant_a_lead["id"],
-            "project_id": db_tenant_a["id"],
+            "lead_id": lead_id,
+            "project_id": project_id,
             "scheduled_at": "2027-01-15T10:00:00",
             "pickup_required": True,
         }
         response = await client.post("/v1/site-visits", json=visit_data, headers=auth_headers)
         assert response.status_code == 201
         data = response.json()
-        assert data["lead_id"] == db_tenant_a_lead["id"]
-        assert data["project_id"] == db_tenant_a["id"]
+        assert data["lead_id"] == lead_id
+        assert data["project_id"] == project_id
         assert data["pickup_required"] is True
         assert data["status"] == "Scheduled"
-        assert data["tenant_id"] == db_tenant_a["tenant_id"]
+        assert data["tenant_id"] == (await client.get("/v1/auth/me", headers=auth_headers)).json()["tenant_id"]
 
-    async def test_list_site_visits(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict, db_tenant_a_lead: dict):
+    async def test_list_site_visits(self, client: AsyncClient, auth_headers: dict):
         """Test listing site visits for the authenticated tenant."""
+        # Create a lead first
+        lead_data = {"name": "Lead For Visit List", "phone": "+91-9876543211", "source": "Website", "preferred_language": "te-IN"}
+        create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
+        assert create_resp.status_code == 201, create_resp.text
+        lead_id = create_resp.json()["id"]
+
+        # Create a project first
+        project_data = {
+            "name": "Test Project Hyderabad",
+            "rera_id": "TS/123/ABC/2024",
+            "micro_market": "Kokapet",
+            "bhk_configs": "2BHK, 3BHK",
+            "starting_price": 50000000,
+            "brochure_url": "https://example.com/brochure.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet",
+        }
+        create_proj_resp = await client.post("/v1/projects", json=project_data, headers=auth_headers)
+        assert create_proj_resp.status_code == 201, create_proj_resp.text
+        project_id = create_proj_resp.json()["id"]
+
         # Create a visit first
         visit_data = {
-            "lead_id": db_tenant_a_lead["id"],
-            "project_id": db_tenant_a["id"],
+            "lead_id": lead_id,
+            "project_id": project_id,
             "scheduled_at": "2027-01-20T14:00:00",
             "pickup_required": False,
         }
@@ -205,16 +302,37 @@ class TestSiteVisitCRUD:
         data = response.json()
         assert len(data) >= 1
 
-    async def test_get_site_visit(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict, db_tenant_a_lead: dict):
+    async def test_get_site_visit(self, client: AsyncClient, auth_headers: dict):
         """Test getting a single site visit by ID."""
+        # Create a lead first
+        lead_data = {"name": "Lead For Get Visit", "phone": "+91-9876543210", "source": "Website", "preferred_language": "en-IN"}
+        create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
+        assert create_resp.status_code == 201, create_resp.text
+        lead_id = create_resp.json()["id"]
+
+        # Create a project first
+        project_data = {
+            "name": "Test Project Hyderabad",
+            "rera_id": "TS/123/ABC/2024",
+            "micro_market": "Kokapet",
+            "bhk_configs": "2BHK, 3BHK",
+            "starting_price": 50000000,
+            "brochure_url": "https://example.com/brochure.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet",
+        }
+        create_proj_resp = await client.post("/v1/projects", json=project_data, headers=auth_headers)
+        assert create_proj_resp.status_code == 201, create_proj_resp.text
+        project_id = create_proj_resp.json()["id"]
+
         # Create visit first
         visit_data = {
-            "lead_id": db_tenant_a_lead["id"],
-            "project_id": db_tenant_a["id"],
+            "lead_id": lead_id,
+            "project_id": project_id,
             "scheduled_at": "2027-01-25T11:00:00",
             "pickup_required": True,
         }
         create_resp = await client.post("/v1/site-visits", json=visit_data, headers=auth_headers)
+        assert create_resp.status_code == 201, create_resp.text
         visit_id = create_resp.json()["id"]
 
         # Get the visit
@@ -223,12 +341,30 @@ class TestSiteVisitCRUD:
         data = response.json()
         assert data["id"] == visit_id
 
-    async def test_update_site_visit(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict, db_tenant_a_lead: dict):
+    async def test_update_site_visit(self, client: AsyncClient, auth_headers: dict):
         """Test updating a site visit."""
+        # Create a lead first
+        lead_data = {"name": "Lead For Update Visit", "phone": "+91-9876543211", "source": "Website", "preferred_language": "te-IN"}
+        create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
+        lead_id = create_resp.json()["id"]
+
+        # Create a project first
+        project_data = {
+            "name": "Test Project Hyderabad",
+            "rera_id": "TS/123/ABC/2024",
+            "micro_market": "Kokapet",
+            "bhk_configs": "2BHK, 3BHK",
+            "starting_price": 50000000,
+            "brochure_url": "https://example.com/brochure.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet",
+        }
+        create_proj_resp = await client.post("/v1/projects", json=project_data, headers=auth_headers)
+        project_id = create_proj_resp.json()["id"]
+
         # Create visit first
         visit_data = {
-            "lead_id": db_tenant_a_lead["id"],
-            "project_id": db_tenant_a["id"],
+            "lead_id": lead_id,
+            "project_id": project_id,
             "scheduled_at": "2027-01-30T15:00:00",
             "pickup_required": False,
         }
@@ -243,12 +379,30 @@ class TestSiteVisitCRUD:
         assert data["status"] == "Completed"
         assert data["pickup_required"] is True
 
-    async def test_update_site_visit_status_only(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict, db_tenant_a_lead: dict):
+    async def test_update_site_visit_status_only(self, client: AsyncClient, auth_headers: dict):
         """Test updating only the status of a site visit."""
+        # Create a lead first
+        lead_data = {"name": "Lead For Status Visit", "phone": "+91-9876543212", "source": "Website", "preferred_language": "en-IN"}
+        create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
+        lead_id = create_resp.json()["id"]
+
+        # Create a project first
+        project_data = {
+            "name": "Test Project Hyderabad",
+            "rera_id": "TS/123/ABC/2024",
+            "micro_market": "Kokapet",
+            "bhk_configs": "2BHK, 3BHK",
+            "starting_price": 50000000,
+            "brochure_url": "https://example.com/brochure.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet",
+        }
+        create_proj_resp = await client.post("/v1/projects", json=project_data, headers=auth_headers)
+        project_id = create_proj_resp.json()["id"]
+
         # Create visit first
         visit_data = {
-            "lead_id": db_tenant_a_lead["id"],
-            "project_id": db_tenant_a["id"],
+            "lead_id": lead_id,
+            "project_id": project_id,
             "scheduled_at": "2027-02-01T16:00:00",
             "pickup_required": False,
         }
@@ -262,12 +416,30 @@ class TestSiteVisitCRUD:
         data = response.json()
         assert data["status"] == "SiteVisitBooked"
 
-    async def test_delete_site_visit(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict, db_tenant_a_lead: dict):
+    async def test_delete_site_visit(self, client: AsyncClient, auth_headers: dict):
         """Test deleting a site visit."""
+        # Create a lead first
+        lead_data = {"name": "Lead For Delete Visit", "phone": "+91-9876543213", "source": "Website", "preferred_language": "en-IN"}
+        create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
+        lead_id = create_resp.json()["id"]
+
+        # Create a project first
+        project_data = {
+            "name": "Test Project Hyderabad",
+            "rera_id": "TS/123/ABC/2024",
+            "micro_market": "Kokapet",
+            "bhk_configs": "2BHK, 3BHK",
+            "starting_price": 50000000,
+            "brochure_url": "https://example.com/brochure.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet",
+        }
+        create_proj_resp = await client.post("/v1/projects", json=project_data, headers=auth_headers)
+        project_id = create_proj_resp.json()["id"]
+
         # Create visit first
         visit_data = {
-            "lead_id": db_tenant_a_lead["id"],
-            "project_id": db_tenant_a["id"],
+            "lead_id": lead_id,
+            "project_id": project_id,
             "scheduled_at": "2027-02-10T17:00:00",
             "pickup_required": False,
         }
@@ -278,12 +450,30 @@ class TestSiteVisitCRUD:
         response = await client.delete(f"/v1/site-visits/{visit_id}", headers=auth_headers)
         assert response.status_code == 204
 
-    async def test_tenant_isolation_site_visit(self, client: AsyncClient, auth_headers_a: dict, auth_headers_b: dict, db_tenant_a: dict, db_tenant_b: dict, db_tenant_a_lead: dict):
+    async def test_tenant_isolation_site_visit(self, client: AsyncClient, auth_headers_a: dict, auth_headers_b: dict):
         """Test that Tenant B cannot access Tenant A's site visits."""
+        # Create a lead first
+        lead_data = {"name": "Tenant A Lead For Visit", "phone": "+91-9876543215", "source": "Website", "preferred_language": "en-IN"}
+        create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers_a)
+        lead_id = create_resp.json()["id"]
+
+        # Create a project first
+        project_data = {
+            "name": "Test Project Hyderabad",
+            "rera_id": "TS/123/ABC/2024",
+            "micro_market": "Kokapet",
+            "bhk_configs": "2BHK, 3BHK",
+            "starting_price": 50000000,
+            "brochure_url": "https://example.com/brochure.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet",
+        }
+        create_proj_resp = await client.post("/v1/projects", json=project_data, headers=auth_headers_a)
+        project_id = create_proj_resp.json()["id"]
+
         # Create a site visit for tenant A
         visit_data = {
-            "lead_id": db_tenant_a_lead["id"],
-            "project_id": db_tenant_a["id"],
+            "lead_id": lead_id,
+            "project_id": project_id,
             "scheduled_at": "2027-03-01T10:00:00",
             "pickup_required": False,
         }
@@ -299,13 +489,13 @@ class TestSiteVisitCRUD:
 class TestSpeedToLeadAnalytics:
     """Tests for speed-to-lead analytics endpoint."""
 
-    async def test_speed_to_lead_analytics(self, client: AsyncClient, auth_headers: dict, db_tenant_a: dict, db_tenant_a_lead: dict):
+    async def test_speed_to_lead_analytics(self, client: AsyncClient, auth_headers: dict):
         """Test speed-to-lead analytics endpoint returns correct data."""
-        # Create a lead with first_contacted_at set
         from datetime import datetime, timedelta
 
+        # Create a lead with high AI intent score (hot lead)
         lead_data = {
-            "name": "Analytics Lead",
+            "name": "Hot Lead Analytics",
             "phone": "+91-9876543216",
             "source": "Website",
             "preferred_language": "en-IN",
@@ -313,12 +503,34 @@ class TestSpeedToLeadAnalytics:
         create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
         lead_id = create_resp.json()["id"]
 
-        # Set first_contacted_at by updating the lead later
-        from_date = datetime.utcnow()
-        to_date = from_date + timedelta(seconds=45)  # 45 seconds later
+        # Create a project for the site visit
+        project_data = {
+            "name": "Test Project Analytics",
+            "rera_id": "TS/456/XYZ/2024",
+            "micro_market": "Kokapet",
+            "bhk_configs": "2BHK",
+            "starting_price": 50000000,
+            "brochure_url": "https://example.com/brochure.pdf",
+            "maps_pin_url": "https://maps.google.com/?q=Kokapet",
+        }
+        await client.post("/v1/projects", json=project_data, headers=auth_headers)
+        project_resp = await client.get("/v1/projects", headers=auth_headers)
+        project_list = project_resp.json()
+        project_id = project_list[0]["id"]
 
-        # Update lead with first_contacted_at via the model - we'll just call the analytics endpoint
-        # The analytics should account for leads with first_contacted_at set
+        # Set first_contacted_at to now for speed calculation
+        now = datetime.utcnow()
+        to_date = now + timedelta(seconds=45)  # 45 seconds to book
+
+        # Create a site visit to record the booking speed
+        visit_data = {
+            "lead_id": lead_id,
+            "project_id": project_id,
+            "scheduled_at": (now + timedelta(days=1)).isoformat(),
+            "pickup_required": False,
+            "status": "SiteVisitBooked",
+        }
+        await client.post("/v1/site-visits", json=visit_data, headers=auth_headers)
 
         response = await client.get("/v1/analytics/speed-to-lead", headers=auth_headers)
         assert response.status_code == 200

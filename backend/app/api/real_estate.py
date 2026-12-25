@@ -11,12 +11,14 @@ All endpoints enforce strict tenant_id isolation via `current_user` dependency
 from `app.api.deps` which validates JWT and extracts `user.tenant_id`.
 """
 
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status, Body
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Any, Dict
 
 from app.db.session import get_async_session, get_db
+from app.utils.model import to_dict
 from app.api.deps import get_current_user
 from app.models.entities import Project, Lead, CallLog, SiteVisit
 from app.repositories.real_estate import (
@@ -122,7 +124,7 @@ async def create_project(
         tenant_id=tenant_id,
     )
     session.add(project)
-    await session.flush()
+    await session.commit()
     await session.refresh(project)
     if hasattr(payload, 'model_dump'):
         return {"id": str(project.id), "tenant_id": str(project.tenant_id), **payload.model_dump(exclude_unset=True)}
@@ -139,7 +141,7 @@ async def list_projects(
     tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
     projects = await project_repo.get_by_tenant(session, tenant_id=tenant_id)
     return [
-        {"id": str(p.id), "tenant_id": str(p.tenant_id), **p.model_dump(exclude={"id"})}
+        {"id": str(p.id), "tenant_id": str(p.tenant_id), **{k: v for k, v in to_dict(p).items() if k != "id"}}
         for p in projects
     ]
 
@@ -158,7 +160,7 @@ async def get_project(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project not found or access denied",
         )
-    return {"id": str(project.id), "tenant_id": str(project.tenant_id), **project.model_dump(exclude={"id"})}
+    return {"id": str(project.id), "tenant_id": str(project.tenant_id), **{k: v for k, v in to_dict(project).items() if k != "id"}}
 
 
 @router.patch("/projects/{project_id}", response_model=None)
@@ -176,15 +178,18 @@ async def update_project(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project not found or access denied",
         )
-    update_data = payload.model_dump(exclude_unset=True, exclude_none=True)
+    if hasattr(payload, 'model_dump'):
+        update_data = payload.model_dump(exclude_unset=True, exclude_none=True)
+    else:
+        update_data = {k: v for k, v in dict(payload).items() if v is not None}
     for field, value in update_data.items():
         setattr(project, field, value)
-    await session.flush()
+    await session.commit()
     await session.refresh(project)
-    return {"id": str(project.id), "tenant_id": str(project.tenant_id), **project.model_dump(exclude={"id"})}
+    return {"id": str(project.id), "tenant_id": str(project.tenant_id), **{k: v for k, v in to_dict(project).items() if k != "id"}}
 
 
-@router.delete("/projects/{project_id}", response_model=None)
+@router.delete("/projects/{project_id}", response_model=None, status_code=204)
 async def delete_project(
     project_id: str,
     session=Depends(get_db),
@@ -199,7 +204,7 @@ async def delete_project(
             detail="Project not found or access denied",
         )
     await session.delete(project)
-    await session.flush()
+    await session.commit()
     return None
 
 
@@ -224,7 +229,7 @@ async def create_lead(
         tenant_id=tenant_id,
     )
     session.add(lead)
-    await session.flush()
+    await session.commit()
     await session.refresh(lead)
     if hasattr(payload, 'model_dump'):
         return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), "project_id": None, **payload.model_dump(exclude_unset=True)}
@@ -243,7 +248,7 @@ async def list_leads(
     tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
     leads = await lead_repo.get_by_tenant(session, tenant_id=tenant_id)
     result = [
-        {"id": str(l.id), "tenant_id": str(l.tenant_id), **l.model_dump(exclude={"id"})}
+        {"id": str(l.id), "tenant_id": str(l.tenant_id), **{k: v for k, v in to_dict(l).items() if k != "id"}}
         for l in leads
     ]
     if status_filter:
@@ -267,7 +272,7 @@ async def get_lead(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Lead not found or access denied",
         )
-    return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), **lead.model_dump(exclude={"id"})}
+    return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), **{k: v for k, v in to_dict(lead).items() if k != "id"}}
 
 
 @router.patch("/leads/{lead_id}", response_model=None)
@@ -291,15 +296,12 @@ async def update_lead(
         update_data = {k: v for k, v in dict(payload).items() if v is not None}
     for field, value in update_data.items():
         setattr(lead, field, value)
-    await session.flush()
+    await session.commit()
     await session.refresh(lead)
-    if hasattr(lead, 'model_dump'):
-        return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), **lead.model_dump(exclude={"id"})}
-    else:
-        return {"id": str(lead.id), "tenant_id": str(lead.tenant_id)}
+    return {"id": str(lead.id), "tenant_id": str(lead.tenant_id), **{k: v for k, v in to_dict(lead).items() if k != "id"}}
 
 
-@router.delete("/leads/{lead_id}", response_model=None)
+@router.delete("/leads/{lead_id}", response_model=None, status_code=204)
 async def delete_lead(
     lead_id: str,
     session=Depends(get_db),
@@ -314,7 +316,7 @@ async def delete_lead(
             detail="Lead not found or access denied",
         )
     await session.delete(lead)
-    await session.flush()
+    await session.commit()
     return None
 
 
@@ -350,14 +352,22 @@ async def create_site_visit(
             detail="Lead not found or access denied",
         )
 
+    # Parse ISO datetime strings to Python datetime objects (SQLite requirement)
+    if 'scheduled_at' in payload_dict and isinstance(payload_dict.get('scheduled_at'), str):
+        payload_dict['scheduled_at'] = datetime.fromisoformat(payload_dict['scheduled_at'])
+
     site_visit = SiteVisit(
         **payload_dict,
         tenant_id=tenant_id,
     )
     session.add(site_visit)
-    await session.flush()
+    await session.commit()
     await session.refresh(site_visit)
-    return {"id": str(site_visit.id), "tenant_id": str(site_visit.tenant_id), **site_visit.model_dump(exclude={"id"}), **payload_dict}
+    # Convert datetime back to ISO string for JSON serialization in the response
+    result = {k: v for k, v in to_dict(site_visit).items() if k != "id"}
+    if hasattr(site_visit, 'scheduled_at') and site_visit.scheduled_at is not None:
+        result['scheduled_at'] = site_visit.scheduled_at.isoformat()
+    return {"id": str(site_visit.id), "tenant_id": str(site_visit.tenant_id), **result}
 
 
 @router.get("/site-visits", response_model=None)
@@ -369,10 +379,12 @@ async def list_site_visits(
     """List all site visits for the authenticated tenant."""
     tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
     visits = await site_visit_repo.get_by_tenant(session, tenant_id=tenant_id)
-    result = [
-        {"id": str(v.id), "tenant_id": str(v.tenant_id), **v.model_dump(exclude={"id"})}
-        for v in visits
-    ]
+    result = []
+    for v in visits:
+        visit_dict = {k: v for k, v in to_dict(v).items() if k != "id"}
+        if hasattr(v, 'scheduled_at') and v.scheduled_at is not None:
+            visit_dict['scheduled_at'] = v.scheduled_at.isoformat()
+        result.append({"id": str(v.id), "tenant_id": str(v.tenant_id), **visit_dict})
     if status_filter:
         result = [v for v in result if v.get("status") == status_filter]
     return result
@@ -392,7 +404,10 @@ async def get_site_visit(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Site visit not found or access denied",
         )
-    return {"id": str(visit.id), "tenant_id": str(visit.tenant_id), **visit.model_dump(exclude={"id"})}
+    result = {k: v for k, v in to_dict(visit).items() if k != "id"}
+    if hasattr(visit, 'scheduled_at') and visit.scheduled_at is not None:
+        result['scheduled_at'] = visit.scheduled_at.isoformat()
+    return {"id": str(visit.id), "tenant_id": str(visit.tenant_id), **result}
 
 
 @router.patch("/site-visits/{visit_id}", response_model=None)
@@ -414,9 +429,12 @@ async def update_site_visit(
         for field, value in payload.items():
             if hasattr(visit, field) and value is not None:
                 setattr(visit, field, value)
-    await session.flush()
+    await session.commit()
     await session.refresh(visit)
-    return {"id": str(visit.id), "tenant_id": str(visit.tenant_id), **visit.model_dump(exclude={"id"})}
+    result = {k: v for k, v in to_dict(visit).items() if k != "id"}
+    if hasattr(visit, 'scheduled_at') and visit.scheduled_at is not None:
+        result['scheduled_at'] = visit.scheduled_at.isoformat()
+    return {"id": str(visit.id), "tenant_id": str(visit.tenant_id), **result}
 
 
 @router.patch("/site-visits/{visit_id}/status", response_model=None)
@@ -434,10 +452,32 @@ async def update_site_visit_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Site visit not found or access denied",
         )
-    visit.status = payload.status
-    await session.flush()
+    visit.status = payload.get('status') if isinstance(payload, dict) else payload.status
+    await session.commit()
     await session.refresh(visit)
-    return {"id": str(visit.id), "tenant_id": str(visit.tenant_id), **visit.model_dump(exclude={"id"})}
+    result = {k: v for k, v in to_dict(visit).items() if k != "id"}
+    if hasattr(visit, 'scheduled_at') and visit.scheduled_at is not None:
+        result['scheduled_at'] = visit.scheduled_at.isoformat()
+    return {"id": str(visit.id), "tenant_id": str(visit.tenant_id), **result}
+
+
+@router.delete("/site-visits/{visit_id}", response_model=None, status_code=204)
+async def delete_site_visit(
+    visit_id: str,
+    session=Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Delete a site visit with tenant scoping."""
+    tenant_id = current_user.tenant_id if hasattr(current_user, 'tenant_id') else str(current_user.get("tenant_id"))
+    visit = await site_visit_repo.get_by_id(session, id=visit_id, tenant_id=tenant_id)
+    if not visit:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Site visit not found or access denied",
+        )
+    await session.delete(visit)
+    await session.commit()
+    return None
 
 
 # -----------------------
@@ -482,7 +522,7 @@ async def speed_to_lead_analytics(
     average_seconds = float(avg_result.scalar_one()) if avg_result.scalar() else 0.0
 
     # Booked site visits
-    booked_stmt = func.count(SiteVisit.id).where(
+    booked_stmt = select(func.count()).select_from(SiteVisit).where(
         SiteVisit.tenant_id == tenant_id,
         SiteVisit.status == "SiteVisitBooked",
     )
