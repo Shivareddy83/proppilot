@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from urllib.parse import urlparse
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
@@ -26,6 +27,16 @@ class Settings(BaseSettings):
     def validate_secret(cls, value: str) -> str:
         if len(value) < 32:
             raise ValueError("SECRET_KEY must contain at least 32 characters")
+        return value
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def convert_database_url(cls, value: str) -> str:
+        if not value:
+            return value
+        parsed = urlparse(value)
+        if parsed.scheme in ("postgresql", "postgres") and "+asyncpg" not in value:
+            return value.replace("://", "+asyncpg://", 1)
         return value
 
     @property
