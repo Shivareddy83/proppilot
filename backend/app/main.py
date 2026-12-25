@@ -28,10 +28,21 @@ app = FastAPI(
     redoc_url="/api/redoc",
 )
 
-# CORS configuration - allow origins from settings
+# CORS configuration - allow Railway domains and configured origins
+# Railway frontend uses *.up.railway.app domains
+# allow_origin_regex only accepts pattern, not string list
+railway_origin_regex = r"https://.*\.up\.railway\.app"
+
+# Build combined origins list with Railway pattern
+origins = ["http://localhost:3000", "http://localhost:5173"]
+# Add any configured origins from env
+if hasattr(settings.cors_origin_list, '__iter__'):
+    origins.extend(settings.cors_origin_list)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
+    allow_origins=origins,
+    allow_origin_regex=railway_origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
