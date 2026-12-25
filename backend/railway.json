@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
-  "build": "alembic upgrade head && python seed_hyderabad_demo.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT",
-  "run": "alembic upgrade head && python seed_hyderabad_demo.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT",
+  "build": "pip install -r requirements.txt && alembic upgrade head",
+  "run": "python seed_hyderabad_demo.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT",
   "services": {
     "web": {
       "source_dir": ".",
@@ -11,17 +11,21 @@
     },
     "worker": {
       "source_dir": ".",
-      "start": "celery -A app.workers.celery:app worker --loglevel=info"
+      "start": "celery -A app.workers.celery_app:app worker --loglevel=info"
     }
   },
   "env": {
-    "DATABASE_URL": "${DATABASE_URL}",
-    "REDIS_URL": "${REDIS_URL}",
+    "DATABASE_URL": "${Postgres.DATABASE_URL}",
+    "REDIS_URL": "${Redis.REDIS_URL}",
     "SECRET_KEY": "${SECRET_KEY}",
-    "POSTGRES_USER": "${POSTGRES_USER}",
-    "POSTGRES_PASSWORD": "${POSTGRES_PASSWORD}",
-    "POSTGRES_DB": "${POSTGRES_DB}",
-    "CELERY_RESULT_BACKEND": "${REDIS_URL}",
-    "CELERY_BROKER_URL": "${REDIS_URL}"
+    "JWT_ALGORITHM": "HS256",
+    "ACCESS_TOKEN_MINUTES": "60",
+    "REFRESH_TOKEN_DAYS": "7",
+    "CORS_ORIGINS": "https://*.up.railway.app,${VITE_API_URL}",
+    "MOCK_MODE": "true",
+    "LOG_LEVEL": "INFO",
+    "RATE_LIMIT_PER_MINUTE": "120",
+    "CELERY_RESULT_BACKEND": "${Redis.REDIS_URL}",
+    "CELERY_BROKER_URL": "${Redis.REDIS_URL}"
   }
 }

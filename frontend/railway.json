@@ -1,0 +1,10 @@
+{
+  "version": "1.0.0",
+  "build": "npm install && npm run build",
+  "run": "npx vite preview --host 0.0.0.0 --port $PORT",
+  "services": {},
+  "env": {
+    "VITE_API_BASE_URL": "https://${BACKEND_DOMAIN}",
+    "VITE_FRONTEND_URL": "https://${FRONTEND_DOMAIN}"
+  }
+}

@@ -1,12 +1,37 @@
-﻿.env
-.env.*
+﻿# Environment files - never commit actual env files with secrets
+.env
+.env.local
+.env.*.local
 !.env.example
+
+# Virtual environments
 .venv/
 venv/
+
+# Python cache
 __pycache__/
 *.pyc
+*.pyo
+
+# Database files
 *.db
 *.sqlite3
+
+# Private keys
+*.key
+*.pem
+
+# Node modules
 node_modules/
+
+# Build outputs
 .next/
 dist/
+
+# Test coverage
+coverage/
+*.log
+
+# IDE
+.vscode/
+.idea/
