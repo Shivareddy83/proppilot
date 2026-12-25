@@ -84,8 +84,8 @@ export function Signup() {
     finally { setLoading(false); }
   }
 
-  const titles = { tenant: 'Create your workspace' };
-  const subtitles = { tenant: 'Enter your builder name, workspace slug, and account details.' };
+  const titles: Record<string, string> = { tenant: 'Create your workspace' };
+  const subtitles: Record<string, string> = { tenant: 'Enter your builder name, workspace slug, and account details.' };
 
   return <AuthShell title={titles[step]} subtitle={subtitles[step]}>
     <form className="space-y-4 mt-7" onSubmit={submit}>

@@ -1,7 +1,7 @@
 import { api } from './client';
 
 export type User = { id: number; email: string };
-export type AuthResponse = { access_token: string; token_type: 'bearer'; user: User };
+export type AuthResponse = { access_token: string; token_type: 'bearer'; user: User; dev_otp?: string };
 
 export function login(email: string, password: string, tenantSlug = 'deccan-estates') {
   return api<AuthResponse>('/v1/auth/login', {
