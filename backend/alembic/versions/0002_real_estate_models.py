@@ -23,6 +23,11 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # 0001_initial runs create_all on the current models, so a fresh database
+    # already has these tables.
+    if sa.inspect(op.get_bind()).has_table("projects"):
+        return
+
     # Create projects table
     op.create_table(
         "projects",
