@@ -1,6 +1,6 @@
 import { safeGet } from '../storage';
 
-const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.PROD ? "https://propmental-backend-production-d99efb71.up.railway.app" : "")).replace(/\/$/, '');
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 export class ApiError extends Error {
