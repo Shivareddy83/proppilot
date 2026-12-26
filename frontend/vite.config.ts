@@ -19,7 +19,7 @@ export default defineConfig({
   preview: {
     host: true,
     port: 5173,
-    // allowedHosts: 'all' to allow Railway domains
+    allowedHosts: true,
   },
   test: {
     environment: 'jsdom',
