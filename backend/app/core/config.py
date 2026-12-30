@@ -1,5 +1,5 @@
 from functools import lru_cache
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from urllib.parse import urlparse
 
@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     environment: str = "local"
     debug: bool = False
     api_v1_prefix: str = "/v1"
-    secret_key: str = "unsafe-development-secret-change-me"
+    secret_key: str = "local-development-only-secret-key-change-before-deploy"
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 15
     refresh_token_days: int = 30
@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     cors_origins: str = "http://localhost:3000"
     mock_mode: bool = True
+    allow_public_registration: bool = True
     log_level: str = "INFO"
     rate_limit_per_minute: int = 120
 
@@ -38,6 +39,17 @@ class Settings(BaseSettings):
         if parsed.scheme in ("postgresql", "postgres") and "+asyncpg" not in value:
             return value.replace("://", "+asyncpg://", 1)
         return value
+
+    @model_validator(mode="after")
+    def validate_production_settings(self):
+        if self.environment.lower() in {"production", "prod"}:
+            if self.secret_key == "local-development-only-secret-key-change-before-deploy":
+                raise ValueError("SECRET_KEY must be explicitly configured in production")
+            if self.mock_mode:
+                raise ValueError("MOCK_MODE must be false in production")
+            if self.allow_public_registration:
+                raise ValueError("ALLOW_PUBLIC_REGISTRATION must be false in production")
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:
