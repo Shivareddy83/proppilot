@@ -5,12 +5,11 @@ WhatsApp replies, and automatically creates a SiteVisit record when a
 date/time is confirmed.
 """
 
-import json
 import re
-from typing import Optional, Dict, Any, List
+from typing import Any
 
 
-def analyze_intent(transcript: str) -> Dict[str, Any]:
+def analyze_intent(transcript: str) -> dict[str, Any]:
     """Analyze a call transcript to score buyer intent and extract key data.
 
     Args:
@@ -60,7 +59,6 @@ def analyze_intent(transcript: str) -> Dict[str, Any]:
             score -= 10
 
     # Budget-related keywords
-    budget_keywords = ["crore", "lakhs", "million", "budget", "price", "cost"]
     budget_patterns = [r"₹?\s?[\d,]+", r"crore", r"lakhs"]
     budget = None
     for pattern in budget_patterns:
@@ -111,7 +109,7 @@ def analyze_intent(transcript: str) -> Dict[str, Any]:
 
 def extract_budget_bhk_from_text(
     text: str,
-) -> Dict[str, Optional[str]]:
+) -> dict[str, str | None]:
     """Extract budget and BHK information from any text source.
 
     Args:
@@ -125,7 +123,7 @@ def extract_budget_bhk_from_text(
 
 
 def should_auto_book_site_visit(
-    ai_result: Dict[str, Any],
+    ai_result: dict[str, Any],
     has_confirmed_date: bool = False,
 ) -> bool:
     """Determine if a SiteVisit should be auto-booked based on AI analysis.
@@ -151,8 +149,8 @@ def create_site_visit_from_analysis(
     session,
     tenant_id: int,
     lead_id: int,
-    ai_result: Dict[str, Any],
-) -> Optional[Dict[str, Any]]:
+    ai_result: dict[str, Any],
+) -> dict[str, Any] | None:
     """Attempt to auto-create a SiteVisit based on AI analysis results.
 
     Only creates if should_auto_book_site_visit would return True.
@@ -166,7 +164,7 @@ def create_site_visit_from_analysis(
     Returns:
         Dict with created SiteVisit info, or None if not auto-booked
     """
-    from datetime import datetime, timedelta
+    from datetime import UTC, datetime, timedelta
 
     has_confirmed_date = ai_result.get("ready_to_buy", False)
 
@@ -180,7 +178,7 @@ def create_site_visit_from_analysis(
         return {"already_exists": True, "visit_id": existing[0].id}
 
     # Auto-book a site visit for the next available slot (2 days from now)
-    visit_datetime = datetime.utcnow() + timedelta(days=2)
+    visit_datetime = datetime.now(UTC) + timedelta(days=2)
 
     from ..models.entities import SiteVisit
     site_visit = SiteVisit(

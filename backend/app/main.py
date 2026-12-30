@@ -10,15 +10,14 @@ from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.core.config import settings
-from app.api.deps import current_user
-from app.db.session import init_db
+from app.api.auth import router as auth_router
+from app.api.tenants import router as tenants_router
+from app.api.users import router as users_router
 
 # Import routers
 from app.api.v1 import api_router
-from app.api.auth import router as auth_router
-from app.api.users import router as users_router
-from app.api.tenants import router as tenants_router
+from app.core.config import settings
+from app.db.session import init_db
 
 app = FastAPI(
     title="PropMental - Real Estate Revenue Protection OS",
@@ -75,6 +74,7 @@ app.include_router(tenants_router, prefix="/v1")
 
 # Health check endpoints (no tenant isolation needed)
 from app.api.health import router as health_router
+
 app.include_router(health_router)
 
 

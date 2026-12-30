@@ -4,19 +4,21 @@ Triggers WhatsApp + Voice outreach immediately on new lead creation,
 writes CallLog records, and stamps Lead.first_contacted_at.
 """
 
-import os
 import asyncio
-from datetime import datetime, timezone
-from typing import Optional
+import os
+from datetime import UTC, datetime
 
 from celery import Celery
 from sqlmodel import Session, select
-from ..api.deps import get_session
-from ..models.entities import Lead, CallLog, SiteVisit, Project
-from ..integrations.whatsapp import send_whatsapp_message, get_whatsapp_client
-from ..integrations.voice import place_voice_call, get_voice_client
-from ..integrations.ai import analyze_intent, extract_budget_bhk_from_text, should_auto_book_site_visit, create_site_visit_from_analysis
 
+from ..api.deps import get_session
+from ..integrations.ai import (
+    analyze_intent,
+    create_site_visit_from_analysis,
+)
+from ..integrations.voice import get_voice_client
+from ..integrations.whatsapp import get_whatsapp_client
+from ..models.entities import CallLog, Lead
 
 # Celery app configuration
 celery_app = Celery(
@@ -68,7 +70,7 @@ def process_new_lead_speed_to_lead(lead_id: int, tenant_id: int):
             session,
             tenant_id=lead.tenant_id,
             lead_id=lead.id,
-            first_contacted_at=datetime.now(timezone.utc),
+            first_contacted_at=datetime.now(UTC),
         )
 
         # 3. Create a CallLog record for the initial contact
@@ -76,7 +78,7 @@ def process_new_lead_speed_to_lead(lead_id: int, tenant_id: int):
             session,
             tenant_id=lead.tenant_id,
             lead_id=lead.id,
-            transcript=f"Speed-to-lead outbound contact for project",
+            transcript="Speed-to-lead outbound contact for project",
             ai_intent_score=0,  # Will be updated when call response comes in
         )
 
@@ -109,7 +111,7 @@ def process_new_lead_speed_to_lead(lead_id: int, tenant_id: int):
                 # For Indian languages, propose a slot
                 from datetime import timedelta
                 site_visit_slot = {
-                    "date": (datetime.now(timezone.utc) + timedelta(days=3)).strftime("%Y-%m-%d"),
+                    "date": (datetime.now(UTC) + timedelta(days=3)).strftime("%Y-%m-%d"),
                     "time_slot": "10:00-12:00",
                 }
 
@@ -160,7 +162,7 @@ def process_new_lead_speed_to_lead(lead_id: int, tenant_id: int):
         session.close()
 
 
-def get_lead(session: Session, tenant_id: int, lead_id: int) -> Optional[Lead]:
+def get_lead(session: Session, tenant_id: int, lead_id: int) -> Lead | None:
     """Fetch a lead scoped to tenant."""
     statement = select(Lead).where(
         Lead.id == lead_id, Lead.tenant_id == tenant_id
@@ -190,9 +192,9 @@ def create_call_log(
     session: Session,
     tenant_id: int,
     lead_id: int,
-    transcript: Optional[str] = None,
-    duration_seconds: Optional[int] = None,
-    ai_intent_score: Optional[int] = None,
+    transcript: str | None = None,
+    duration_seconds: int | None = None,
+    ai_intent_score: int | None = None,
 ) -> CallLog:
     """Create a new call log."""
     call_log = CallLog(

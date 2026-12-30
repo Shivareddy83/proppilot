@@ -1,7 +1,7 @@
 """Initial Remo foundation schema."""
 from alembic import op
 from app.db.base import Base
-from app.models import entities
+
 revision="0001_initial"
 down_revision=None
 branch_labels=None

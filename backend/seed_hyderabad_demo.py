@@ -15,17 +15,17 @@ so running it multiple times never creates duplicates.
 
 import os
 import sys
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from datetime import date
 
 # Resolve path relative to this script's location
 _script_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_script_dir, "app"))
 
-from sqlmodel import create_engine, SQLModel, Session, select
-from app.models.entities import Tenant, Project, Lead, SiteVisit
+from sqlmodel import Session, create_engine, select
+
 from app.db.base import Base
+from app.models.entities import Lead, Project, SiteVisit, Tenant
 
 # Use DATABASE_URL env var if available, otherwise fall back to SQLite for demo
 database_url = os.environ.get("DATABASE_URL", "sqlite:///test_demo.db")
@@ -60,7 +60,7 @@ with Session(engine) as session:
             slug="deccan-estates",
             name="Deccan Estates",
             is_active=True,
-            created_at=datetime.now(timezone.utc),
+            created_at=datetime.now(UTC),
         )
         session.add(tenant)
         session.commit()
@@ -100,7 +100,7 @@ for pd in projects_data:
             brochure_url=pd["brochure_url"],
             maps_pin_url=pd["maps_pin_url"],
             tenant_id=tenant.id,
-            created_at=datetime.now(timezone.utc),
+            created_at=datetime.now(UTC),
         )
         session.add(proj)
         session.commit()
@@ -118,8 +118,8 @@ leads_data = [
         "phone": "+91-98480-12345",
         "source": "website",
         "preferred_language": "te-IN",
-        "budget_min": Decimal("8500000"),
-        "budget_max": Decimal("12000000"),
+        "budget_min": Decimal(8500000),
+        "budget_max": Decimal(12000000),
         "bhk_preference": "2",
         "intent_score": 85,
         "ai_intent_category": "hot",
@@ -132,8 +132,8 @@ leads_data = [
         "phone": "+91-97400-56789",
         "source": "walkin",
         "preferred_language": "hi-IN",
-        "budget_min": Decimal("5000000"),
-        "budget_max": Decimal("8000000"),
+        "budget_min": Decimal(5000000),
+        "budget_max": Decimal(8000000),
         "bhk_preference": "1",
         "intent_score": 67,
         "ai_intent_category": "warm",
@@ -146,8 +146,8 @@ leads_data = [
         "phone": "+91-96540-34567",
         "source": "reference",
         "preferred_language": "en-IN",
-        "budget_min": Decimal("10000000"),
-        "budget_max": Decimal("15000000"),
+        "budget_min": Decimal(10000000),
+        "budget_max": Decimal(15000000),
         "bhk_preference": "3",
         "intent_score": 92,
         "ai_intent_category": "hot",
@@ -160,8 +160,8 @@ leads_data = [
         "phone": "+91-95200-78901",
         "source": "walkin",
         "preferred_language": "hi-IN",
-        "budget_min": Decimal("6500000"),
-        "budget_max": Decimal("9500000"),
+        "budget_min": Decimal(6500000),
+        "budget_max": Decimal(9500000),
         "bhk_preference": "2",
         "intent_score": 43,
         "ai_intent_category": "cold",
@@ -174,8 +174,8 @@ leads_data = [
         "phone": "+91-94300-90123",
         "source": "website",
         "preferred_language": "en-IN",
-        "budget_min": Decimal("7500000"),
-        "budget_max": Decimal("11000000"),
+        "budget_min": Decimal(7500000),
+        "budget_max": Decimal(11000000),
         "bhk_preference": "2",
         "intent_score": 71,
         "ai_intent_category": "warm",
@@ -201,7 +201,7 @@ for ld in leads_data:
             budget=budget_val,
             ai_intent_score=ld["intent_score"],
             status=ld["status"],
-            created_at=datetime.now(timezone.utc),
+            created_at=datetime.now(UTC),
         )
         session.add(lead)
         session.commit()
@@ -232,7 +232,7 @@ visit_data = [
         "project_id": kokapet_proj.id if kokapet_proj else 1,
         "lead_id": aisha_lead.id if aisha_lead else None,
         "scheduled_at": datetime.combine(saturday, datetime.min.time()).replace(
-            hour=11, minute=0, tzinfo=timezone.utc
+            hour=11, minute=0, tzinfo=UTC
         ),
         "status": "confirmed",
         "pickup_required": True,
@@ -241,7 +241,7 @@ visit_data = [
         "project_id": tellapur_proj.id if tellapur_proj else 1,
         "lead_id": rahul_lead.id if rahul_lead else None,
         "scheduled_at": datetime.combine(sunday, datetime.min.time()).replace(
-            hour=15, minute=0, tzinfo=timezone.utc
+            hour=15, minute=0, tzinfo=UTC
         ),
         "status": "confirmed",
         "pickup_required": False,
@@ -266,7 +266,7 @@ for vd in visit_data:
             status=vd["status"],
             pickup_required=vd["pickup_required"],
             tenant_id=tenant.id,
-            created_at=datetime.now(timezone.utc),
+            created_at=datetime.now(UTC),
         )
         session.add(visit)
         session.commit()
@@ -276,7 +276,7 @@ for vd in visit_data:
             f"[OK] Created site visit at {vd['scheduled_at'].strftime('%Y-%m-%d %H:%M')} ({vd['status']})"
         )
     else:
-        print(f"[SKIP] Site visit already exists")
+        print("[SKIP] Site visit already exists")
 
 session.commit()
 print("\n[DONE] Hyderabad demo seed completed successfully!")

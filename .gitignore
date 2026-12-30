@@ -35,3 +35,20 @@ coverage/
 # IDE
 .vscode/
 .idea/
+
+# Python development
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+*.log
+
+# Coverage
+.coverage
+coverage/
+
+# Python test artifacts
+*.py[cod]
+
+# macOS
+.DS_Store

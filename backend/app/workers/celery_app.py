@@ -1,4 +1,5 @@
 from celery import Celery
+
 from app.core.config import settings
 
 # Determine if we should use eager mode (no Redis needed)
