@@ -12,36 +12,19 @@ from `app.api.deps` which validates JWT and extracts `user.tenant_id`.
 """
 
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, status, Body
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Any, Dict
 
-from app.db.session import get_async_session, get_db
-from app.utils.model import to_dict
+from fastapi import APIRouter, Body, Depends, HTTPException, status
+from sqlalchemy import select
+
 from app.api.deps import get_current_user
-from app.models.entities import Project, Lead, CallLog, SiteVisit
+from app.db.session import get_db
+from app.models.entities import Lead, Project, SiteVisit
 from app.repositories.real_estate import (
-    ProjectRepository,
     LeadRepository,
-    CallLogRepository,
+    ProjectRepository,
     SiteVisitRepository,
 )
-from app.schemas.real_estate import (
-    ProjectCreate,
-    ProjectRead,
-    ProjectUpdate,
-    LeadCreate,
-    LeadRead,
-    LeadUpdate,
-    CallLogCreate,
-    CallLogRead,
-    SiteVisitCreate,
-    SiteVisitRead,
-    SiteVisitStatusUpdate,
-    SpeedToLeadAnalytics,
-)
-
+from app.utils.model import to_dict
 
 router = APIRouter(prefix="/v1", tags=["real-estate"])
 
@@ -49,7 +32,6 @@ router = APIRouter(prefix="/v1", tags=["real-estate"])
 # Initialize repositories
 project_repo = ProjectRepository()
 lead_repo = LeadRepository()
-call_log_repo = CallLogRepository()
 site_visit_repo = SiteVisitRepository()
 
 # Onboarding router prefix
@@ -205,7 +187,6 @@ async def delete_project(
         )
     await session.delete(project)
     await session.commit()
-    return None
 
 
 # -----------------------
@@ -317,7 +298,6 @@ async def delete_lead(
         )
     await session.delete(lead)
     await session.commit()
-    return None
 
 
 # -----------------------
@@ -477,7 +457,6 @@ async def delete_site_visit(
         )
     await session.delete(visit)
     await session.commit()
-    return None
 
 
 # -----------------------

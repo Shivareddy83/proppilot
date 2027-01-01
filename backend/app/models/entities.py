@@ -9,15 +9,24 @@ SQLAlchemy 2.0 async models for tenant-isolated real estate entities:
 - SiteVisit: Scheduled site visits with booking status
 """
 
-from datetime import datetime, timezone
-from typing import Optional, List
 import uuid
+from datetime import UTC, datetime
+from typing import Optional
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Index, Integer, String, Text, JSON, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from datetime import datetime, timedelta
 
 
 class RefreshSession(Base):
@@ -37,14 +46,14 @@ class RefreshSession(Base):
     refresh_token_hash: Mapped[str] = mapped_column(
         String(255), nullable=False
     )
-    revoked_at: Mapped[Optional[datetime]] = mapped_column(
+    revoked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=datetime.now(UTC), nullable=False
     )
 
     user: Mapped["User"] = relationship("User", back_populates="refresh_sessions")
@@ -74,11 +83,11 @@ class OneTimeToken(Base):
         DateTime(timezone=True), nullable=False
     )
     used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    used_at: Mapped[Optional[datetime]] = mapped_column(
+    used_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=datetime.now(UTC), nullable=False
     )
 
     user: Mapped["User"] = relationship("User", back_populates="one_time_tokens")
@@ -101,7 +110,7 @@ class Tenant(Base):
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=datetime.now(UTC), nullable=False
     )
 
     # Relationships
@@ -131,7 +140,7 @@ class Permission(Base):
         String(36), primary_key=True, default=lambda: str(uuid.uuid4()), index=True
     )
     code: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
-    description: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    description: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     def __repr__(self) -> str:
         return f"<Permission(id={self.id}, code={self.code!r})>"
@@ -152,9 +161,9 @@ class Role(Base):
         String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(80), nullable=False)
-    description: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    description: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    permissions: Mapped[List[str]] = mapped_column(
+    permissions: Mapped[list[str]] = mapped_column(
         JSON, nullable=False, default=list
     )
 
@@ -185,13 +194,13 @@ class User(Base):
         String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, unique=True, index=True)
-    password_hash: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True, index=True)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=datetime.now(UTC), nullable=False
     )
 
     # Relationships
@@ -210,7 +219,7 @@ class User(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<User(id={self.id}, name={repr(self.name)}, email={repr(self.email)})>"
+        return f"<User(id={self.id}, name={self.name!r}, email={self.email!r})>"
 
 
 class Project(Base):
@@ -229,16 +238,16 @@ class Project(Base):
         String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    rera_id: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, unique=True)
-    micro_market: Mapped[Optional[str]] = mapped_column(
+    rera_id: Mapped[str | None] = mapped_column(String(50), nullable=True, unique=True)
+    micro_market: Mapped[str | None] = mapped_column(
         String(100), nullable=True, index=True
     )
-    bhk_configs: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    starting_price: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    brochure_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
-    maps_pin_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    bhk_configs: Mapped[str | None] = mapped_column(Text, nullable=True)
+    starting_price: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    brochure_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    maps_pin_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=datetime.now(UTC), nullable=False
     )
 
     # Relationships
@@ -275,16 +284,16 @@ class Lead(Base):
     tenant_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    project_id: Mapped[Optional[str]] = mapped_column(
+    project_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     phone: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
-    email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, index=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     source: Mapped[str] = mapped_column(
         String(50), nullable=False, index=True
     )  # Meta Ads, 99acres, MagicBricks, Website
-    budget: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    budget: Mapped[int | None] = mapped_column(Integer, nullable=True)
     preferred_language: Mapped[str] = mapped_column(
         String(10), nullable=False, default="en-IN"
     )  # te-IN, hi-IN, en-IN
@@ -294,11 +303,11 @@ class Lead(Base):
     status: Mapped[str] = mapped_column(
         String(50), nullable=False, default="New", index=True
     )  # New, Contacted, Qualified, SiteVisitBooked, Closed
-    first_contacted_at: Mapped[Optional[datetime]] = mapped_column(
+    first_contacted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=datetime.now(UTC), nullable=False
     )
 
     # Relationships
@@ -347,11 +356,11 @@ class CallLog(Base):
     language_used: Mapped[str] = mapped_column(
         String(10), nullable=False
     )  # te-IN, hi-IN, en-IN
-    transcript: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    recording_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    transcript: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recording_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=datetime.now(UTC), nullable=False
     )
 
     # Relationships
@@ -390,7 +399,7 @@ class SiteVisit(Base):
     scheduled_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
     )
-    assigned_user_id: Mapped[Optional[str]] = mapped_column(
+    assigned_user_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     pickup_required: Mapped[bool] = mapped_column(
@@ -400,7 +409,7 @@ class SiteVisit(Base):
         String(50), nullable=False, default="Scheduled", index=True
     )  # Scheduled, Completed, NoShow
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=datetime.now(UTC), nullable=False
     )
 
     # Relationships
@@ -434,11 +443,11 @@ class AuditLog(Base):
     )
     action: Mapped[str] = mapped_column(String(100), nullable=False)
     resource_type: Mapped[str] = mapped_column(String(50), nullable=False)
-    resource_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    request_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    resource_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     details: Mapped[dict] = mapped_column(JSON, nullable=True, default=dict)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=datetime.now(timezone.utc), nullable=False
+        DateTime(timezone=True), default=datetime.now(UTC), nullable=False
     )
 
     # Relationships

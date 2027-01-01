@@ -1,14 +1,24 @@
-import json
+import os
 import secrets
-import httpx, os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+
+import httpx
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from fastapi import HTTPException, status
-from app.models.entities import Tenant, User, Role, Permission, RefreshSession, OneTimeToken
-from app.core.security import hash_password, verify_password, create_access_token, hash_token, new_refresh_token, new_opaque_token
+
 from app.core.config import settings
+from app.core.security import (
+    create_access_token,
+    hash_password,
+    hash_token,
+    new_opaque_token,
+    new_refresh_token,
+    verify_password,
+)
+from app.models.entities import OneTimeToken, Permission, RefreshSession, Role, Tenant, User
 from app.services.audit import audit
+
 
 async def register(db: AsyncSession, data, request_id=None):
     existing_tenant = await db.scalar(
@@ -73,7 +83,7 @@ async def register(db: AsyncSession, data, request_id=None):
             user_id=user.id,
             refresh_token_hash=hash_token(raw_refresh_token),
             expires_at=(
-                datetime.now(timezone.utc)
+                datetime.now(UTC)
                 + timedelta(days=settings.refresh_token_days)
             ),
         )
@@ -84,55 +94,156 @@ async def register(db: AsyncSession, data, request_id=None):
     await db.refresh(tenant)
     return user, tenant, raw_refresh_token
 
-async def login(db: AsyncSession,email: str,password: str,tenant_slug: str):
-    tenant=await db.scalar(select(Tenant).where(Tenant.slug==tenant_slug,Tenant.is_active.is_(True)))
-    user=await db.scalar(select(User).where(User.email==email.lower(),User.tenant_id==tenant.id)) if tenant else None
-    if not user or not user.is_active or not verify_password(password,user.password_hash): raise HTTPException(401,"Invalid email, password, or tenant")
+
+async def login(db: AsyncSession, email: str, password: str, tenant_slug: str):
+    tenant = await db.scalar(
+        select(Tenant).where(Tenant.slug == tenant_slug, Tenant.is_active.is_(True))
+    )
+    user = (
+        await db.scalar(
+            select(User).where(User.email == email.lower(), User.tenant_id == tenant.id)
+        )
+        if tenant
+        else None
+    )
+    if not user or not user.is_active or not verify_password(password, user.password_hash):
+        raise HTTPException(401, "Invalid email, password, or tenant")
 
     # Generate OTP for verification
     otp_code = secrets.randbelow(900000) + 100000  # 6-digit OTP
-    otp_expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
 
     # Try to send OTP via email API, fall back to dev mode
     dev_otp = await send_otp_via_email(email, otp_code)
 
-    raw=new_refresh_token(); db.add(RefreshSession(tenant_id=tenant.id,user_id=user.id,refresh_token_hash=hash_token(raw),expires_at=datetime.now(timezone.utc)+timedelta(days=settings.refresh_token_days)))
+    raw = new_refresh_token()
+    db.add(
+        RefreshSession(
+            tenant_id=tenant.id,
+            user_id=user.id,
+            refresh_token_hash=hash_token(raw),
+            expires_at=datetime.now(UTC) + timedelta(days=settings.refresh_token_days),
+        )
+    )
     await db.commit()
 
     # Return user with OTP info - dev_otp is included in dev mode or when email not configured
     return user, raw, otp_code, dev_otp
-def token_pair(user,refresh):
-    return {"access_token":create_access_token(user_id=str(user.id),tenant_id=str(user.tenant_id),token_version=user.token_version),"refresh_token":refresh,"token_type":"bearer","expires_in":settings.access_token_minutes*60}
+
+
+def token_pair(user, refresh):
+    return {
+        "access_token": create_access_token(
+            user_id=str(user.id), tenant_id=str(user.tenant_id), token_version=user.token_version
+        ),
+        "refresh_token": refresh,
+        "token_type": "bearer",
+        "expires_in": settings.access_token_minutes * 60,
+    }
+
+
 async def rotate_refresh(db: AsyncSession, raw: str):
-    row=await db.scalar(select(RefreshSession).where(RefreshSession.refresh_token_hash==hash_token(raw)).with_for_update())
-    now=datetime.now(timezone.utc)
-    expires=row.expires_at if row and row.expires_at.tzinfo else (row.expires_at.replace(tzinfo=timezone.utc) if row else now)
-    if not row or row.revoked_at or expires<=now: raise HTTPException(401,"Invalid refresh token")
-    row.revoked_at=now
-    user=await db.scalar(select(User).where(User.id==row.user_id,User.tenant_id==row.tenant_id,User.is_active.is_(True)))
-    if not user: raise HTTPException(401,"Invalid refresh token")
-    new_raw=new_refresh_token(); db.add(RefreshSession(user_id=user.id,tenant_id=user.tenant_id,refresh_token_hash=hash_token(new_raw),expires_at=now+timedelta(days=settings.refresh_token_days)))
-    await db.commit(); return user,new_raw
+    row = await db.scalar(
+        select(RefreshSession)
+        .where(RefreshSession.refresh_token_hash == hash_token(raw))
+        .with_for_update()
+    )
+    now = datetime.now(UTC)
+    expires = (
+        row.expires_at
+        if row and row.expires_at.tzinfo
+        else (row.expires_at.replace(tzinfo=UTC) if row else now)
+    )
+    if not row or row.revoked_at or expires <= now:
+        raise HTTPException(401, "Invalid refresh token")
+    row.revoked_at = now
+    user = await db.scalar(
+        select(User).where(
+            User.id == row.user_id,
+            User.tenant_id == row.tenant_id,
+            User.is_active.is_(True),
+        )
+    )
+    if not user:
+        raise HTTPException(401, "Invalid refresh token")
+    new_raw = new_refresh_token()
+    db.add(
+        RefreshSession(
+            user_id=user.id,
+            tenant_id=user.tenant_id,
+            refresh_token_hash=hash_token(new_raw),
+            expires_at=now + timedelta(days=settings.refresh_token_days),
+        )
+    )
+    await db.commit()
+    return user, new_raw
+
+
 async def revoke_refresh(db: AsyncSession, raw: str):
-    row=await db.scalar(select(RefreshSession).where(RefreshSession.refresh_token_hash==hash_token(raw)))
-    if row and not row.revoked_at: row.revoked_at=datetime.now(timezone.utc); await db.commit()
-async def request_password_reset(db: AsyncSession,email: str,tenant_slug: str):
-    tenant=await db.scalar(select(Tenant).where(Tenant.slug==tenant_slug))
-    user=await db.scalar(select(User).where(User.tenant_id==tenant.id,User.email==email.lower())) if tenant else None
+    row = await db.scalar(
+        select(RefreshSession).where(RefreshSession.refresh_token_hash == hash_token(raw))
+    )
+    if row and not row.revoked_at:
+        row.revoked_at = datetime.now(UTC)
+        await db.commit()
+
+
+async def request_password_reset(db: AsyncSession, email: str, tenant_slug: str):
+    tenant = await db.scalar(select(Tenant).where(Tenant.slug == tenant_slug))
+    user = (
+        await db.scalar(
+            select(User).where(User.tenant_id == tenant.id, User.email == email.lower())
+        )
+        if tenant
+        else None
+    )
     # Generic response prevents account enumeration. Delivery is intentionally mocked in this foundation.
     if user:
-        raw=new_opaque_token(); db.add(OneTimeToken(user_id=user.id,purpose="password_reset",token=hash_token(raw),expires_at=datetime.now(timezone.utc)+timedelta(minutes=settings.password_reset_minutes))); await db.commit()
-        if settings.mock_mode: return raw
+        raw = new_opaque_token()
+        db.add(
+            OneTimeToken(
+                user_id=user.id,
+                purpose="password_reset",
+                token=hash_token(raw),
+                expires_at=datetime.now(UTC) + timedelta(minutes=settings.password_reset_minutes),
+            )
+        )
+        await db.commit()
+        if settings.mock_mode:
+            return raw
     return None
-async def confirm_password_reset(db: AsyncSession,raw: str,new_password: str):
-    row=await db.scalar(select(OneTimeToken).where(OneTimeToken.token==hash_token(raw),OneTimeToken.purpose=="password_reset").with_for_update())
-    now=datetime.now(timezone.utc)
-    expires=row.expires_at if row and row.expires_at.tzinfo else (row.expires_at.replace(tzinfo=timezone.utc) if row else now)
-    if not row or row.used_at or expires<=now: raise HTTPException(400,"Invalid or expired reset token")
-    user=await db.get(User,row.user_id); user.password_hash=hash_password(new_password); user.token_version+=1; row.used_at=now
-    sessions=(await db.scalars(select(RefreshSession).where(RefreshSession.user_id==user.id,RefreshSession.revoked_at.is_(None)))).all()
-    for s in sessions: s.revoked_at=now
+
+
+async def confirm_password_reset(db: AsyncSession, raw: str, new_password: str):
+    row = await db.scalar(
+        select(OneTimeToken)
+        .where(
+            OneTimeToken.token == hash_token(raw), OneTimeToken.purpose == "password_reset"
+        )
+        .with_for_update()
+    )
+    now = datetime.now(UTC)
+    expires = (
+        row.expires_at
+        if row and row.expires_at.tzinfo
+        else (row.expires_at.replace(tzinfo=UTC) if row else now)
+    )
+    if not row or row.used_at or expires <= now:
+        raise HTTPException(400, "Invalid or expired reset token")
+    user = await db.get(User, row.user_id)
+    user.password_hash = hash_password(new_password)
+    user.token_version += 1
+    row.used_at = now
+    sessions = (
+        await db.scalars(
+            select(RefreshSession).where(
+                RefreshSession.user_id == user.id, RefreshSession.revoked_at.is_(None)
+            )
+        )
+    ).all()
+    for s in sessions:
+        s.revoked_at = now
     await db.commit()
+
 
 async def onboard_tenant(db: AsyncSession, email: str, password: str, tenant_slug: str, tenant_name: str) -> dict:
     """1-click multi-tenant client onboarding.
@@ -155,8 +266,6 @@ async def onboard_tenant(db: AsyncSession, email: str, password: str, tenant_slu
     Returns:
         dict with access_token, refresh_token, tenant_id, user_id
     """
-    import secrets
-    from uuid import UUID
 
     # Validate password length
     if len(password) < 12:
@@ -220,7 +329,7 @@ async def onboard_tenant(db: AsyncSession, email: str, password: str, tenant_slu
             tenant_id=tenant.id,
             user_id=user.id,
             refresh_token_hash=hash_token(raw_refresh_token),
-            expires_at=datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_days),
+            expires_at=datetime.now(UTC) + timedelta(days=settings.refresh_token_days),
         )
     )
     await db.commit()
@@ -241,23 +350,54 @@ async def onboard_tenant(db: AsyncSession, email: str, password: str, tenant_slu
 
 
 async def accept_invitation(db: AsyncSession, raw: str, password: str):
-    row=await db.scalar(select(OneTimeToken).where(OneTimeToken.token==hash_token(raw),OneTimeToken.purpose=="invitation").with_for_update())
-    now=datetime.now(timezone.utc)
-    expires=row.expires_at if row and row.expires_at.tzinfo else (row.expires_at.replace(tzinfo=timezone.utc) if row else now)
-    if not row or row.used_at or expires<=now: raise HTTPException(400,"Invalid or expired invitation")
-    user=await db.get(User,row.user_id)
-    if not user or user.is_active: raise HTTPException(400,"Invalid or expired invitation")
-    user.password_hash=hash_password(password); user.is_active=True; user.is_verified=True; row.used_at=now
+    row = await db.scalar(
+        select(OneTimeToken)
+        .where(
+            OneTimeToken.token == hash_token(raw), OneTimeToken.purpose == "invitation"
+        )
+        .with_for_update()
+    )
+    now = datetime.now(UTC)
+    expires = (
+        row.expires_at
+        if row and row.expires_at.tzinfo
+        else (row.expires_at.replace(tzinfo=UTC) if row else now)
+    )
+    if not row or row.used_at or expires <= now:
+        raise HTTPException(400, "Invalid or expired invitation")
+    user = await db.get(User, row.user_id)
+    if not user or user.is_active:
+        raise HTTPException(400, "Invalid or expired invitation")
+    user.password_hash = hash_password(password)
+    user.is_active = True
+    user.is_verified = True
+    row.used_at = now
     await db.commit()
 
+
 async def invitation_accept(db: AsyncSession, raw: str, password: str):
-    row=await db.scalar(select(OneTimeToken).where(OneTimeToken.token==hash_token(raw),OneTimeToken.purpose=="invitation").with_for_update())
-    now=datetime.now(timezone.utc)
-    expires=row.expires_at if row and row.expires_at.tzinfo else (row.expires_at.replace(tzinfo=timezone.utc) if row else now)
-    if not row or row.used_at or expires<=now: raise HTTPException(400,"Invalid or expired invitation")
-    user=await db.get(User,row.user_id)
-    if not user: raise HTTPException(400,"Invalid or expired invitation")
-    user.password_hash=hash_password(password); user.is_active=True; user.is_verified=True; row.used_at=now
+    row = await db.scalar(
+        select(OneTimeToken)
+        .where(
+            OneTimeToken.token == hash_token(raw), OneTimeToken.purpose == "invitation"
+        )
+        .with_for_update()
+    )
+    now = datetime.now(UTC)
+    expires = (
+        row.expires_at
+        if row and row.expires_at.tzinfo
+        else (row.expires_at.replace(tzinfo=UTC) if row else now)
+    )
+    if not row or row.used_at or expires <= now:
+        raise HTTPException(400, "Invalid or expired invitation")
+    user = await db.get(User, row.user_id)
+    if not user:
+        raise HTTPException(400, "Invalid or expired invitation")
+    user.password_hash = hash_password(password)
+    user.is_active = True
+    user.is_verified = True
+    row.used_at = now
     await db.commit()
     return user
 
@@ -282,7 +422,7 @@ async def send_otp_via_email(email: str, otp_code: int) -> str | None:
                     "https://api.resend.com/emails",
                     headers={"Authorization": f"Bearer {api_key}"},
                     json={
-                        "from": f"PropMental <onboarding@resend.dev>",
+                        "from": "PropMental <onboarding@resend.dev>",
                         "to": [email],
                         "subject": "Your PropMental OTP Code",
                         "text": f"Your 6-digit OTP code is: {otp_code}. It expires in 10 minutes.",
@@ -290,7 +430,7 @@ async def send_otp_via_email(email: str, otp_code: int) -> str | None:
                 )
         # If Brevo configured, could add similar logic here
         return None
-    except Exception as e:
+    except (httpx.RequestError, httpx.HTTPStatusError) as e:
         # If email API fails, fall back to dev mode
         print(f"[OTP EMAIL FAILED] {e}. Falling back to dev mode for {email}")
         return f"{otp_code}"

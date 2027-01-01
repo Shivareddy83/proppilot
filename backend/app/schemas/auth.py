@@ -1,5 +1,8 @@
 from uuid import UUID
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+
 class RegisterIn(BaseModel):
     tenant_name: str = Field(min_length=2, max_length=180)
     tenant_slug: str = Field(min_length=2, max_length=80, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")

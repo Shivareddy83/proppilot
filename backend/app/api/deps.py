@@ -1,15 +1,13 @@
-from uuid import UUID
 
 from fastapi import Depends, HTTPException
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.security import decode_access_token
 from app.db.session import get_db
-from app.models.entities import User, Role
-
+from app.models.entities import User
 
 security = HTTPBearer(auto_error=False)
 
@@ -25,7 +23,7 @@ async def current_user(
         payload = decode_access_token(credentials.credentials)
         user_id = payload["sub"]
         tenant_id = payload["tenant_id"]
-    except Exception:
+    except ValueError:
         raise HTTPException(
             status_code=401,
             detail="Invalid authentication credentials",

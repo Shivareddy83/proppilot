@@ -1,15 +1,16 @@
-from typing import Generic, List, Optional, TypeVar, Type
+from typing import Generic, TypeVar
 from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.entities import Project, Lead, CallLog, SiteVisit, User
 
+from app.models.entities import User
 
 T = TypeVar("T")
 
 class BaseRepository(Generic[T]):
     """Base repository with common CRUD operations."""
-    def __init__(self, db: Optional[AsyncSession] = None, tenant_id: Optional[UUID] = None):
+    def __init__(self, db: AsyncSession | None = None, tenant_id: UUID | None = None):
         self.db = db
         self.tenant_id = tenant_id
 
@@ -19,7 +20,7 @@ class BaseRepository(Generic[T]):
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def get_by_tenant(self, model_cls) -> List:
+    async def get_by_tenant(self, model_cls) -> list:
         """Get all records for the tenant."""
         stmt = select(model_cls).where(model_cls.tenant_id == self.tenant_id).order_by(model_cls.created_at.desc())
         result = await self.db.execute(stmt)

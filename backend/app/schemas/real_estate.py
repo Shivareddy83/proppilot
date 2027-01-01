@@ -5,16 +5,14 @@ Real estate schemas for Project, Lead, CallLog, and SiteVisit.
 All schemas enforce tenant_id isolation and support CRUD operations.
 """
 
-from enum import Enum
 from datetime import datetime
-from typing import Optional, List
+from enum import Enum
 from uuid import UUID
 
 from pydantic import Field, validator
 from pydantic.types import PositiveInt
 
-from app.schemas.base import BaseRead, BaseCreate, BaseUpdate
-
+from app.schemas.base import BaseCreate, BaseRead, BaseUpdate
 
 # region Enums
 
@@ -68,22 +66,22 @@ class ProjectCreate(BaseCreate):
     """Schema for creating a new project."""
 
     name: str = Field(..., min_length=1, max_length=255, description="Project name")
-    rera_id: Optional[str] = Field(
+    rera_id: str | None = Field(
         None, max_length=50, description="RERA registration ID (unique)"
     )
-    micro_market: Optional[str] = Field(
+    micro_market: str | None = Field(
         None, max_length=100, description="Micro-market area (e.g. Kokapet, Tellapur, Gachibowli)"
     )
-    bhk_configs: Optional[str] = Field(
+    bhk_configs: str | None = Field(
         None, description="BHK configurations (e.g. 2BHK, 3BHK, 4BHK)"
     )
-    starting_price: Optional[PositiveInt] = Field(
+    starting_price: PositiveInt | None = Field(
         None, description="Starting price in INR (crores or lakhs)"
     )
-    brochure_url: Optional[str] = Field(
+    brochure_url: str | None = Field(
         None, max_length=500, description="URL to project brochure"
     )
-    maps_pin_url: Optional[str] = Field(
+    maps_pin_url: str | None = Field(
         None, max_length=500, description="Google Maps pin URL"
     )
 
@@ -100,15 +98,13 @@ class ProjectRead(BaseRead):
     id: UUID
     tenant_id: UUID
     name: str
-    rera_id: Optional[str] = None
-    micro_market: Optional[str] = None
-    bhk_configs: Optional[str] = None
-    starting_price: Optional[PositiveInt] = None
-    brochure_url: Optional[str] = None
-    maps_pin_url: Optional[str] = None
+    rera_id: str | None = None
+    micro_market: str | None = None
+    bhk_configs: str | None = None
+    starting_price: PositiveInt | None = None
+    brochure_url: str | None = None
+    maps_pin_url: str | None = None
     created_at: datetime
-
-    model_config = {"from_attributes": True}
 
     @validator("id", pre=True)
     def parse_id(cls, v):
@@ -120,13 +116,13 @@ class ProjectRead(BaseRead):
 class ProjectUpdate(BaseUpdate):
     """Schema for updating a project."""
 
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
-    rera_id: Optional[str] = Field(None, max_length=50)
-    micro_market: Optional[str] = Field(None, max_length=100)
-    bhk_configs: Optional[str] = Field(None)
-    starting_price: Optional[PositiveInt] = Field(None)
-    brochure_url: Optional[str] = Field(None, max_length=500)
-    maps_pin_url: Optional[str] = Field(None, max_length=500)
+    name: str | None = Field(None, min_length=1, max_length=255)
+    rera_id: str | None = Field(None, max_length=50)
+    micro_market: str | None = Field(None, max_length=100)
+    bhk_configs: str | None = Field(None)
+    starting_price: PositiveInt | None = Field(None)
+    brochure_url: str | None = Field(None, max_length=500)
+    maps_pin_url: str | None = Field(None, max_length=500)
 
     @validator("name")
     def name_not_empty_if_provided(cls, v):
@@ -144,13 +140,13 @@ class LeadCreate(BaseCreate):
 
     name: str = Field(..., min_length=1, max_length=255, description="Lead full name")
     phone: str = Field(..., min_length=5, max_length=20, description="Lead phone number")
-    email: Optional[str] = Field(
+    email: str | None = Field(
         None, max_length=255, description="Lead email address"
     )
     source: LeadSource = Field(
         ..., description="Lead source (Meta Ads, 99acres, MagicBricks, Website)"
     )
-    budget: Optional[PositiveInt] = Field(
+    budget: PositiveInt | None = Field(
         None, description="Lead budget in INR"
     )
     preferred_language: PreferredLanguage = Field(
@@ -169,19 +165,17 @@ class LeadRead(BaseRead):
 
     id: UUID
     tenant_id: UUID
-    project_id: Optional[UUID]
+    project_id: UUID | None
     name: str
     phone: str
-    email: Optional[str] = None
+    email: str | None = None
     source: LeadSource
-    budget: Optional[PositiveInt] = None
+    budget: PositiveInt | None = None
     preferred_language: PreferredLanguage
     ai_intent_score: int = 0
     status: LeadStatus
-    first_contacted_at: Optional[datetime] = None
+    first_contacted_at: datetime | None = None
     created_at: datetime
-
-    model_config = {"from_attributes": True}
 
     @validator("id", pre=True)
     def parse_id(cls, v):
@@ -193,12 +187,12 @@ class LeadRead(BaseRead):
 class LeadUpdate(BaseUpdate):
     """Schema for updating a lead."""
 
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
-    email: Optional[str] = Field(None, max_length=255)
-    budget: Optional[PositiveInt] = Field(None)
-    preferred_language: Optional[PreferredLanguage] = Field(None)
-    status: Optional[LeadStatus] = Field(None)
-    ai_intent_score: Optional[int] = Field(None, ge=0, le=100)
+    name: str | None = Field(None, min_length=1, max_length=255)
+    email: str | None = Field(None, max_length=255)
+    budget: PositiveInt | None = Field(None)
+    preferred_language: PreferredLanguage | None = Field(None)
+    status: LeadStatus | None = Field(None)
+    ai_intent_score: int | None = Field(None, ge=0, le=100)
 
 # endregion
 
@@ -213,8 +207,8 @@ class CallLogCreate(BaseCreate):
     language_used: PreferredLanguage = Field(
         ..., description="Language used (te-IN, hi-IN, en-IN)"
     )
-    transcript: Optional[str] = Field(None, description="Full transcript")
-    summary: Optional[str] = Field(None, description="Call summary")
+    transcript: str | None = Field(None, description="Full transcript")
+    summary: str | None = Field(None, description="Call summary")
 
 
 class CallLogRead(BaseRead):
@@ -225,12 +219,10 @@ class CallLogRead(BaseRead):
     lead_id: UUID
     channel: CallChannel
     language_used: PreferredLanguage
-    transcript: Optional[str] = None
-    summary: Optional[str] = None
-    recording_url: Optional[str] = None
+    transcript: str | None = None
+    summary: str | None = None
+    recording_url: str | None = None
     created_at: datetime
-
-    model_config = {"from_attributes": True}
 
     @validator("id", pre=True)
     def parse_id(cls, v):
@@ -242,9 +234,9 @@ class CallLogRead(BaseRead):
 class CallLogUpdate(BaseUpdate):
     """Schema for updating a call log."""
 
-    transcript: Optional[str] = Field(None)
-    summary: Optional[str] = Field(None)
-    recording_url: Optional[str] = Field(None, max_length=500)
+    transcript: str | None = Field(None)
+    summary: str | None = Field(None)
+    recording_url: str | None = Field(None, max_length=500)
 
 # endregion
 
@@ -257,7 +249,7 @@ class SiteVisitCreate(BaseCreate):
     lead_id: UUID = Field(..., description="FK to Lead")
     project_id: UUID = Field(..., description="FK to Project")
     scheduled_at: datetime = Field(..., description="Scheduled date/time")
-    assigned_user_id: Optional[UUID] = Field(
+    assigned_user_id: UUID | None = Field(
         None, description="FK to user assigned to the visit"
     )
     pickup_required: bool = Field(
@@ -281,12 +273,10 @@ class SiteVisitRead(BaseRead):
     lead_id: UUID
     project_id: UUID
     scheduled_at: datetime
-    assigned_user_id: Optional[UUID] = None
+    assigned_user_id: UUID | None = None
     pickup_required: bool
     status: VisitStatus
     created_at: datetime
-
-    model_config = {"from_attributes": True}
 
     @validator("id", pre=True)
     def parse_id(cls, v):
@@ -298,9 +288,9 @@ class SiteVisitRead(BaseRead):
 class SiteVisitUpdate(BaseUpdate):
     """Schema for updating a site visit."""
 
-    assigned_user_id: Optional[UUID] = Field(None)
-    pickup_required: Optional[bool] = Field(None)
-    status: Optional[VisitStatus] = Field(None)
+    assigned_user_id: UUID | None = Field(None)
+    pickup_required: bool | None = Field(None)
+    status: VisitStatus | None = Field(None)
 
 # endregion
 

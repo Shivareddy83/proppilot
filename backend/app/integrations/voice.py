@@ -5,10 +5,9 @@ and propose site-visit slots.
 """
 
 import os
-import httpx
-import asyncio
-from typing import Optional, Dict, Any
+from typing import Any
 
+import httpx
 
 # Voice service configuration
 VAPI_API_KEY = os.environ.get("VAPI_API_KEY")
@@ -31,7 +30,7 @@ class VoiceCallClient:
         self.bolna_key = BOLNA_API_KEY
         self.provider = self._detect_provider()
 
-    def _detect_provider(self) -> Optional[str]:
+    def _detect_provider(self) -> str | None:
         """Detect which voice provider is configured."""
         if self.vapi_key:
             return "vapi"
@@ -41,19 +40,19 @@ class VoiceCallClient:
             return "bolna"
         return None
 
-    def _vapi_headers(self) -> Dict[str, str]:
+    def _vapi_headers(self) -> dict[str, str]:
         """Get Vapi authorization headers."""
         if not self.vapi_key:
             return {}
         return {"Authorization": f"Bearer {self.vapi_key}"}
 
-    def _exotel_headers(self) -> Dict[str, str]:
+    def _exotel_headers(self) -> dict[str, str]:
         """Get Exotel authorization headers."""
         if not self.exotel_key:
             return {}
         return {"Authorization": f"Bearer {self.exotel_key}"}
 
-    def _bolna_headers(self) -> Dict[str, str]:
+    def _bolna_headers(self) -> dict[str, str]:
         """Get Bolna authorization headers."""
         if not self.bolna_key:
             return {}
@@ -65,10 +64,10 @@ class VoiceCallClient:
         from_phone: str,
         project_name: str,
         pricing: str,
-        rera_id: Optional[str] = None,
+        rera_id: str | None = None,
         preferred_language: str = "en-IN",
-        site_visit_slot: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        site_visit_slot: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Place an outbound voice call with project qualification info.
 
         Args:
@@ -113,37 +112,46 @@ class VoiceCallClient:
         elif self.provider == "bolna":
             return await self._place_bolna_call(call_data)
         else:
-            raise Exception(
+            raise ValueError(
                 "No voice provider configured (Vapi, Exotel, or Bolna)"
             )
 
-    async def _place_vapi_call(self, call_data: Dict[str, Any]) -> Dict[str, Any]:
+    async def _place_vapi_call(self, call_data: dict[str, Any]) -> dict[str, Any]:
         """Place call via Vapi API."""
         url = "https://api.vapi.ai/call"
         headers = self._vapi_headers()
-        response = await httpx.AsyncClient().post(url, headers=headers, json=call_data)
-        response.raise_for_status()
-        return response.json()
+        try:
+            response = await httpx.AsyncClient().post(url, headers=headers, json=call_data)
+            response.raise_for_status()
+            return response.json()
+        except (httpx.RequestError, httpx.HTTPStatusError) as e:
+            return {"error": str(e), "status": "failed"}
 
-    async def _place_exotel_call(self, call_data: Dict[str, Any]) -> Dict[str, Any]:
+    async def _place_exotel_call(self, call_data: dict[str, Any]) -> dict[str, Any]:
         """Place call via Exotel API."""
         url = "https://api.exotel.in/v1/Calls/initiate"
         headers = self._exotel_headers()
-        response = await httpx.AsyncClient().post(url, headers=headers, json=call_data)
-        response.raise_for_status()
-        return response.json()
+        try:
+            response = await httpx.AsyncClient().post(url, headers=headers, json=call_data)
+            response.raise_for_status()
+            return response.json()
+        except (httpx.RequestError, httpx.HTTPStatusError) as e:
+            return {"error": str(e), "status": "failed"}
 
-    async def _place_bolna_call(self, call_data: Dict[str, Any]) -> Dict[str, Any]:
+    async def _place_bolna_call(self, call_data: dict[str, Any]) -> dict[str, Any]:
         """Place call via Bolna API."""
         url = "https://api.bolna.ai/v1/calls/outbound"
         headers = self._bolna_headers()
-        response = await httpx.AsyncClient().post(url, headers=headers, json=call_data)
-        response.raise_for_status()
-        return response.json()
+        try:
+            response = await httpx.AsyncClient().post(url, headers=headers, json=call_data)
+            response.raise_for_status()
+            return response.json()
+        except (httpx.RequestError, httpx.HTTPStatusError) as e:
+            return {"error": str(e), "status": "failed"}
 
 
 # Global client instance
-_client: Optional[VoiceCallClient] = None
+_client: VoiceCallClient | None = None
 
 
 def get_voice_client() -> VoiceCallClient:
@@ -159,14 +167,15 @@ def place_voice_call(
     from_phone: str,
     project_name: str,
     pricing: str,
-    rera_id: Optional[str] = None,
+    rera_id: str | None = None,
     preferred_language: str = "en-IN",
-    site_visit_slot: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    site_visit_slot: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Place an outbound voice call (test-compatible wrapper).
 
     Wrapper around VoiceCallClient.place_call() for test imports.
     """
+    import asyncio
     client = get_voice_client()
     return asyncio.run(
         client.place_call(
