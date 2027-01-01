@@ -1,17 +1,38 @@
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.db.session import get_db
+
 from app.api.deps import current_user
-from app.schemas.auth import RegisterIn,LoginIn,RefreshIn,TokenOut,PasswordResetRequest,PasswordResetConfirm,InvitationAccept,UserOut
-from app.services.auth import register,login,token_pair,rotate_refresh,revoke_refresh,request_password_reset,confirm_password_reset,accept_invitation
+from app.db.session import get_db
+from app.schemas.auth import (
+    InvitationAccept,
+    LoginIn,
+    PasswordResetConfirm,
+    PasswordResetRequest,
+    RefreshIn,
+    RegisterIn,
+    TokenOut,
+    UserOut,
+)
+from app.services.auth import (
+    accept_invitation,
+    confirm_password_reset,
+    login,
+    register,
+    request_password_reset,
+    revoke_refresh,
+    rotate_refresh,
+    token_pair,
+)
+
 router=APIRouter(prefix="/auth",tags=["authentication"])
 @router.post("/register",response_model=TokenOut,status_code=201)
-async def register_route(data:RegisterIn,request:Request,db:AsyncSession=Depends(get_db)):
+async def register_route(data: RegisterIn, request: Request, db: AsyncSession = Depends(get_db)):
     request_id = getattr(request.state, "request_id", None)
-    user,tenant,refresh=await register(db,data,request_id); return token_pair(user,refresh)
+    user, _tenant, refresh = await register(db, data, request_id)
+    return token_pair(user, refresh)
 @router.post("/login",response_model=TokenOut)
-async def login_route(data:LoginIn,db:AsyncSession=Depends(get_db)):
-    user,refresh,otp_code,dev_otp=await login(db,data.email,data.password,data.tenant_slug)
+async def login_route(data: LoginIn, db: AsyncSession = Depends(get_db)):
+    user, refresh, _otp_code, dev_otp = await login(db, data.email, data.password, data.tenant_slug)
     response = token_pair(user,refresh)
     # Include dev_otp in response when available (dev mode or email not configured)
     if dev_otp:

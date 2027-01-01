@@ -1,4 +1,5 @@
 from uuid import UUID
+
 from pydantic import BaseModel
 
 
@@ -9,7 +10,6 @@ class BaseRead(BaseModel):
 
 class BaseCreate(BaseModel):
     """Base create schema."""
-    pass
 
 
 class BaseUpdate(BaseModel):

@@ -11,10 +11,6 @@ Tests use pytest-asyncio and the FastAPI TestClient.
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.models.entities import Project, Lead, SiteVisit
 
 
 @pytest.mark.asyncio
@@ -54,7 +50,7 @@ class TestProjectCRUD:
         }
         create_resp = await client.post("/v1/projects", json=project_data, headers=auth_headers)
         assert create_resp.status_code == 201, create_resp.text
-        project_id = create_resp.json()["id"]
+        create_resp.json()["id"]
 
         response = await client.get("/v1/projects", headers=auth_headers)
         assert response.status_code == 200
@@ -166,7 +162,7 @@ class TestLeadCRUD:
         lead_data = {"name": "Lead One", "phone": "+91-9876543211", "source": "Website", "preferred_language": "te-IN"}
         create_resp = await client.post("/v1/leads", json=lead_data, headers=auth_headers)
         assert create_resp.status_code == 201, create_resp.text
-        lead_id = create_resp.json()["id"]
+        create_resp.json()["id"]
 
         response = await client.get("/v1/leads", headers=auth_headers)
         assert response.status_code == 200
@@ -491,7 +487,7 @@ class TestSpeedToLeadAnalytics:
 
     async def test_speed_to_lead_analytics(self, client: AsyncClient, auth_headers: dict):
         """Test speed-to-lead analytics endpoint returns correct data."""
-        from datetime import datetime, timedelta
+        from datetime import UTC, datetime, timedelta
 
         # Create a lead with high AI intent score (hot lead)
         lead_data = {
@@ -519,8 +515,8 @@ class TestSpeedToLeadAnalytics:
         project_id = project_list[0]["id"]
 
         # Set first_contacted_at to now for speed calculation
-        now = datetime.utcnow()
-        to_date = now + timedelta(seconds=45)  # 45 seconds to book
+        now = datetime.now(UTC)
+        now + timedelta(seconds=45)  # 45 seconds to book
 
         # Create a site visit to record the booking speed
         visit_data = {

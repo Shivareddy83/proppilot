@@ -4,11 +4,10 @@ Sends project brochure URLs, maps pins, RERA IDs, and quick-reply site-visit but
 Supports a safe mock dry-run mode when API keys are unset.
 """
 
-import httpx
 import os
-import asyncio
-from typing import Optional, Dict, Any
+from typing import Any
 
+import httpx
 
 # WhatsApp Cloud API configuration
 WHATSAPP_TOKEN = os.environ.get("WHATSAPP_TOKEN")
@@ -24,7 +23,7 @@ class WhatsAppClient:
         self.phone_id = WHATSAPP_PHONE_ID
         self.base_url = f"https://graph.facebook.com/{WHATSAPP_API_VERSION}"
 
-    def _headers(self) -> Dict[str, str]:
+    def _headers(self) -> dict[str, str]:
         """Get authorization headers for API requests."""
         if not self.token:
             return {"Content-Type": "application/json"}
@@ -36,11 +35,11 @@ class WhatsAppClient:
     async def send_message(
         self,
         to_phone: str,
-        brochure_url: Optional[str] = None,
-        maps_pin_url: Optional[str] = None,
-        rera_id: Optional[str] = None,
-        quick_reply_options: Optional[list] = None,
-    ) -> Dict[str, Any]:
+        brochure_url: str | None = None,
+        maps_pin_url: str | None = None,
+        rera_id: str | None = None,
+        quick_reply_options: list | None = None,
+    ) -> dict[str, Any]:
         """Send a WhatsApp message with optional quick replies.
 
         Args:
@@ -90,20 +89,23 @@ class WhatsAppClient:
             }
 
         url = f"{self.base_url}//{self.phone_id}/messages"
-        response = await httpx.AsyncClient().post(
-            url, headers=self._headers(), json=payload
-        )
-        response.raise_for_status()
-        return response.json()
+        try:
+            response = await httpx.AsyncClient().post(
+                url, headers=self._headers(), json=payload
+            )
+            response.raise_for_status()
+            return response.json()
+        except (httpx.RequestError, httpx.HTTPStatusError) as e:
+            return {"error": str(e), "status": "failed"}
 
     async def send_brochure_with_quick_replies(
         self,
         to_phone: str,
         brochure_url: str,
-        maps_pin_url: Optional[str] = None,
-        rera_id: Optional[str] = None,
+        maps_pin_url: str | None = None,
+        rera_id: str | None = None,
         language_code: str = "en-IN",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Send project brochure with quick-reply site-visit buttons.
 
         Buttons include:
@@ -133,9 +135,9 @@ class WhatsAppClient:
         self,
         to_phone: str,
         brochure_url: str,
-        maps_pin_url: Optional[str] = None,
-        rera_id: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        maps_pin_url: str | None = None,
+        rera_id: str | None = None,
+    ) -> dict[str, Any]:
         """Safe mock dry-run mode for development/testing.
 
         When API keys are unset, this simulates a successful WhatsApp message
@@ -147,7 +149,7 @@ class WhatsAppClient:
             print(f"  Maps: {maps_pin_url}")
         if rera_id:
             print(f"  RERA: {rera_id}")
-        print(f"  Buttons: Schedule Visit, View Location, More Details")
+        print("  Buttons: Schedule Visit, View Location, More Details")
         return {
             "messaging_product": "whatsapp",
             "contacts": [{"input": to_phone}],
@@ -156,7 +158,7 @@ class WhatsAppClient:
 
 
 # Global client instance
-_client: Optional[WhatsAppClient] = None
+_client: WhatsAppClient | None = None
 
 
 def get_whatsapp_client() -> WhatsAppClient:
@@ -169,11 +171,11 @@ def get_whatsapp_client() -> WhatsAppClient:
 
 async def send_whatsapp_message(
     to_phone: str,
-    brochure_url: Optional[str] = None,
-    maps_pin_url: Optional[str] = None,
-    rera_id: Optional[str] = None,
-    quick_reply_options: Optional[list] = None,
-) -> Dict[str, Any]:
+    brochure_url: str | None = None,
+    maps_pin_url: str | None = None,
+    rera_id: str | None = None,
+    quick_reply_options: list | None = None,
+) -> dict[str, Any]:
     """Send a WhatsApp message with optional quick replies.
 
     Module-level function for test compatibility.

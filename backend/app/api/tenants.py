@@ -1,11 +1,13 @@
-from fastapi import APIRouter,Depends,HTTPException,Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import current_user, require_permission
 from app.db.session import get_db
-from app.api.deps import current_user,require_permission
-from app.models.entities import Tenant,Role,Permission
-from app.schemas.auth import TenantOut,TenantCreate
+from app.models.entities import Permission, Role, Tenant
+from app.schemas.auth import TenantCreate, TenantOut
 from app.services.audit import audit
+
 router=APIRouter(prefix="/tenants",tags=["tenants"])
 @router.post("",response_model=TenantOut,status_code=201)
 async def create_tenant(data:TenantCreate,request:Request,user=Depends(current_user),db:AsyncSession=Depends(get_db)):

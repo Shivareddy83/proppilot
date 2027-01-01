@@ -11,9 +11,10 @@ PropMental real estate models:
 - SiteVisit: scheduled site visits with booking status
 """
 
-from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "0002"
@@ -246,7 +247,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_leads_tenant_id_ai_intent_score"), table_name="leads")
     op.drop_index(op.f("ix_leads_tenant_id_status"), table_name="leads")
     op.drop_index(op.f("ix_leads_tenant_id"), table_name="leads")
-    op.drop_index(op.f("ix_leads_id"), table_name="leads")
+    op.drop_index(op.f("ix_leads_id"), "leads")
     op.drop_table("leads")
 
     op.drop_index(op.f("ix_projects_tenant_id_micro_market"), table_name="projects")

@@ -1,10 +1,12 @@
-from fastapi import APIRouter,Depends,HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.db.session import get_db
+
 from app.api.deps import require_permission
-from app.models.entities import Role,Permission
+from app.db.session import get_db
+from app.models.entities import Permission, Role
 from app.schemas.auth import RoleCreate
+
 router=APIRouter(prefix="/roles",tags=["roles"])
 @router.post("",status_code=201)
 async def create_role(data:RoleCreate,user=Depends(require_permission("roles:write")),db:AsyncSession=Depends(get_db)):

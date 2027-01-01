@@ -1,15 +1,13 @@
 import os
+
 import pytest
-from datetime import datetime, timedelta
 
 os.environ.setdefault("SECRET_KEY", "test-secret-key-with-more-than-32-characters")
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///./test_remo.db")
 os.environ.setdefault("REDIS_URL", "")
 os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
 
-from httpx import AsyncClient, ASGITransport
-import pytest
-from sqlalchemy import select
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -121,7 +119,6 @@ def auth_headers_b(registered_b):
 @pytest.fixture
 async def db_tenant_a(client, auth_headers, registration):
     """Create a project for Tenant A and return it."""
-    from app.models.entities import Project
     project_data = {
         "name": "Test Project Hyderabad",
         "rera_id": "TS/123/ABC/2024",
@@ -139,7 +136,6 @@ async def db_tenant_a(client, auth_headers, registration):
 @pytest.fixture
 async def db_tenant_b(client, auth_headers_b, registration_b):
     """Create a project for Tenant B and return it."""
-    from app.models.entities import Project
     project_data = {
         "name": "Test Project Bengaluru",
         "rera_id": "TS/456/DEF/2024",
@@ -157,7 +153,6 @@ async def db_tenant_b(client, auth_headers_b, registration_b):
 @pytest.fixture
 async def db_tenant_a_lead(client, auth_headers, db_tenant_a):
     """Create a lead for Tenant A's project and return it."""
-    from app.models.entities import Lead
     lead_data = {
         "name": "Test Buyer Rajesh",
         "phone": "+91-9876543210",
